@@ -28,20 +28,19 @@ def test_db():
         import string
         
         random_suffix = ''.join(random.choices(string.ascii_lowercase, k=5))
-        test_username = f"testuser_{random_suffix}"
-        test_email = f"{test_username}@example.com"
+        test_email = f"testuser_{random_suffix}@example.com"
         
-        new_user = User(username=test_username, email=test_email)
+        new_user = User(email=test_email)
         db.session.add(new_user)
         db.session.commit()
         
         users = User.query.all()
-        user_list = [f"ID: {u.id}, Username: {u.username}, Email: {u.email}" for u in users]
+        user_list = [f"ID: {u.id}, Email: {u.email}, Usage: {u.usage_count}, Premium: {u.is_premium}" for u in users]
         
         return f"""
         <h1>PostgreSQL Integration Test</h1>
         <h2>Success!</h2>
-        <p><strong>Created user:</strong> {test_username}</p>
+        <p><strong>Created user:</strong> {test_email}</p>
         <h3>All users in database ({len(users)} total):</h3>
         <ul>
             {''.join(f'<li>{u}</li>' for u in user_list)}

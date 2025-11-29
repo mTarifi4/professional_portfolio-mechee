@@ -13,12 +13,15 @@ db = SQLAlchemy(model_class=Base)
 
 
 class User(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    username = db.Column(db.String(80), unique=True, nullable=False)
-    email = db.Column(db.String(120), unique=True, nullable=False)
+    __tablename__ = 'users'
+    
+    id = db.Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    email = db.Column(db.Text, nullable=False)
+    usage_count = db.Column(db.Integer, nullable=False, default=0)
+    is_premium = db.Column(db.Boolean, nullable=False, default=False)
 
     def __repr__(self):
-        return f'<User {self.username}>'
+        return f'<User {self.id}>'
 
 
 class Session(db.Model):

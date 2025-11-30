@@ -1,0 +1,209 @@
+import os
+import logging
+from typing import List, Optional, Literal
+from datetime import datetime
+
+# Flask & Pydantic
+from flask import Flask, request, jsonify
+from pydantic import BaseModel, Field
+
+# LangChain Imports
+from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from langchain_pinecone import PineconeVectorStore
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.messages import HumanMessage, AIMessage
+from langchain_core.runnables import RunnablePassthrough
+from langchain_community.chat_message_histories import ChatMessageHistory
+
+# Configure Logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+app = Flask(__name__)
+
+# --- 1. CONFIGURATION & MODELS ---
+
+# A. STRICT IMAGE VALIDATION
+# We use Literal to force the LLM to pick ONLY from these options.
+ValidImage = Literal["battery_diagram.svg", "fuse_diagram.svg", None]
+
+class DiagnosticStep(BaseModel):
+    order: int = Field(description="The sequential step number")
+    action: str = Field(description="Action title (e.g., 'Check Voltage')")
+    detail: str = Field(description="Precise technical instruction")
+    image_ref: Optional[ValidImage] = Field(
+        description="Select 'battery_diagram.svg' for HV/Battery issues, 'fuse_diagram.svg' for wiring, else null",
+        default=None
+    )
+
+class DiagnosisResponse(BaseModel):
+    title: str = Field(description="A professional title for the diagnosis")
+    # B. VARIABLE STEP COUNT
+    # A simple List[] allows the LLM to decide if it needs 3 steps or 5 steps.
+    steps: List[DiagnosticStep]
+
+# Global State (Simulated Database for Replit)
+# In production, replace 'SESSION_STORE' with Redis or a SQL database.
+SESSION_STORE = {} 
+
+def get_session_history(session_id: str) -> ChatMessageHistory:
+    if session_id not in SESSION_STORE:
+        SESSION_STORE[session_id] = ChatMessageHistory()
+    return SESSION_STORE[session_id]
+
+# Global RAG Objects
+embeddings = None
+vectorstore = None
+llm_structured = None
+
+def initialize_rag():
+    """Lazy loader for RAG components"""
+    global embeddings, vectorstore, llm_structured
+    
+    openai_key = os.environ.get("OPENAI_API_KEY")
+    pinecone_key = os.environ.get("PINECONE_API_KEY")
+    index_name = "ev-maintenance-rag"
+
+    if openai_key and pinecone_key and not vectorstore:
+        try:
+            embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
+            vectorstore = PineconeVectorStore(
+                index_name=index_name, 
+                embedding=embeddings
+            )
+            # OPTIMIZATION: gpt-4o-mini is 60% cheaper and faster for this task
+            llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+            llm_structured = llm.with_structured_output(DiagnosisResponse)
+            logger.info("RAG Initialized Successfully")
+        except Exception as e:
+            logger.error(f"RAG Init Failed: {e}")
+
+# Initialize on startup
+initialize_rag()
+
+# --- 2. THE CORE LOGIC ---
+
+def get_diagnosis(vin, symptom, session_id="default", db=None, VinCache=None, provided_vehicle_info=None):
+    """
+    Generate a diagnostic checklist. 
+    Integrates History + RAG + Fallback.
+    """
+    
+    # 1. Resolve Vehicle Info
+    vehicle_info = provided_vehicle_info
+    if not vehicle_info and db and VinCache and vin:
+        try:
+            vehicle_info = lookup_vin(vin, db, VinCache) # Assumes lookup_vin exists
+        except Exception:
+            pass 
+
+    vehicle_desc = "Electric Vehicle"
+    if vehicle_info and vehicle_info.get('make'):
+        vehicle_desc = f"{vehicle_info.get('year', '')} {vehicle_info.get('make', '')} {vehicle_info.get('model', '')}".strip()
+
+    # 2. Retrieve Chat History
+    chat_history = get_session_history(session_id).messages
+
+    # 3. Attempt RAG
+    if vectorstore and llm_structured and symptom:
+        try:
+            # MMR Retrieval for diversity
+            retriever = vectorstore.as_retriever(
+                search_type="mmr", 
+                search_kwargs={"k": 4, "lambda_mult": 0.5}
+            )
+            
+            # Retrieve docs manually so we can log them if needed
+            docs = retriever.invoke(f"{vehicle_desc} {symptom}")
+            context_str = "\n\n".join([d.page_content for d in docs])
+
+            # Prompt with History
+            system_prompt = """You are an expert EV Diagnostic Technician.
+            Create a diagnostic checklist for: {vehicle}.
+            
+            HISTORY:
+            The user has previously asked: {history_summary}
+            
+            CONTEXT FROM MANUALS:
+            {context}
+            
+            RULES:
+            1. SAFETY: If High Voltage is involved, Step 1 MUST be safety isolation.
+            2. STEPS: Generate between 3 and 5 logical steps.
+            3. IMAGES: strict usage of 'battery_diagram.svg' or 'fuse_diagram.svg' only.
+            """
+
+            # We summarize history to last 2 turns to save tokens/latency
+            history_summary = "\n".join([m.content for m in chat_history[-4:]]) if chat_history else "No previous history."
+
+            prompt = ChatPromptTemplate.from_messages([
+                ("system", system_prompt),
+                ("human", "Symptom: {symptom}"),
+            ])
+
+            chain = prompt | llm_structured
+            
+            # Execute
+            response = chain.invoke({
+                "vehicle": vehicle_desc,
+                "history_summary": history_summary,
+                "context": context_str,
+                "symptom": symptom
+            })
+
+            # 4. Save Interaction to Memory
+            # We save the raw text representation so the next turn understands what happened
+            get_session_history(session_id).add_user_message(symptom)
+            get_session_history(session_id).add_ai_message(f"Diagnosis provided: {response.title}")
+
+            return {
+                "title": response.title,
+                "vehicle_info": vehicle_info,
+                "steps": [step.dict() for step in response.steps]
+            }
+
+        except Exception as e:
+            logger.warning(f"RAG failed: {e}. Falling back to static logic.")
+            # Fallthrough to fallback
+
+    # 4. Generic Fallback
+    return {
+        "title": f"General Diagnostic Procedure - {vehicle_desc}",
+        "vehicle_info": vehicle_info,
+        "steps": [
+            {
+                "order": 1,
+                "action": "Perform Safety Isolation",
+                "detail": "Disconnect 12V negative terminal. Verify HV system lockout.",
+                "image_ref": "battery_diagram.svg"
+            },
+            {
+                "order": 2,
+                "action": "Scan for DTCs",
+                "detail": "Connect OBDII scanner to read current and stored faults.",
+                "image_ref": None
+            },
+            {
+                "order": 3,
+                "action": "Visual Inspection",
+                "detail": f"Inspect components related to '{symptom}' for physical damage.",
+                "image_ref": "fuse_diagram.svg"
+            }
+        ]
+    }
+
+# --- ROUTES ---
+
+@app.route('/diagnose', methods=['POST'])
+def diagnose_endpoint():
+    data = request.json
+    # Frontend sends: { "vin": "...", "symptom": "...", "session_id": "user_123" }
+    result = get_diagnosis(
+        vin=data.get('vin'),
+        symptom=data.get('symptom'),
+        session_id=data.get('session_id', 'default')
+    )
+    return jsonify(result)
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=8080)

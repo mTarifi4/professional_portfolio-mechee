@@ -1,0 +1,73 @@
+import requests
+from flask import Flask, jsonify, request
+
+app = Flask(__name__)
+
+# --- CORE LOOKUP FUNCTION ---
+def lookup_vin(vin):
+    """
+    Queries the NHTSA API to decode a VIN.
+    Returns a dictionary of vehicle attributes or None if failed.
+    """
+    # NHTSA 'DecodeVinValues' endpoint returns a flat, easier-to-parse JSON object
+    base_url = "vpic.nhtsa.dot.gov"
+    
+    # Parameters: 'format=json' and the VIN itself
+    params = {
+        'format': 'json',
+        'data': vin 
+    }
+
+    try:
+        # Make the external API call
+        response = requests.get(f"{base_url}/{vin}", params={'format': 'json'})
+        response.raise_for_status() # Raise error for bad status codes (4xx, 5xx)
+        
+        data = response.json()
+
+        # NHTSA returns results in a list under the 'Results' key
+        if data.get('Results'):
+            vehicle_data = data['Results'][0]
+            
+            # Return a simplified dictionary (customize as needed)
+            return {
+                'vin': vin,
+                'year': vehicle_data.get('ModelYear'),
+                'make': vehicle_data.get('Make'),
+                'model': vehicle_data.get('Model'),
+                'manufacturer': vehicle_data.get('Manufacturer'),
+                'plant_country': vehicle_data.get('PlantCountry'),
+                'vehicle_type': vehicle_data.get('VehicleType'),
+                'error': vehicle_data.get('ErrorCode') # Check for API specific errors
+            }
+        return None
+
+    except requests.exceptions.RequestException as e:
+        print(f"API Request failed: {e}")
+        return None
+
+# --- FLASK ROUTE ---
+@app.route('/api/vin/<string:vin>', methods=['GET'])
+def get_vehicle_info(vin):
+    """
+    API Endpoint: GET /api/vin/<vin_number>
+    """
+    # 1. Validate input length (Basic check)
+    if len(vin) != 17:
+        return jsonify({"error": "Invalid VIN length. Must be 17 characters."}), 400
+
+    # 2. Call the lookup function
+    result = lookup_vin(vin)
+
+    # 3. Return JSON response
+    if result:
+        # Check if NHTSA actually found data (sometimes they return success with empty fields)
+        if not result['make']:
+             return jsonify({"message": "VIN decoded but no specific data found.", "data": result}), 404
+             
+        return jsonify({"success": True, "vehicle": result}), 200
+    else:
+        return jsonify({"error": "Failed to retrieve data from provider."}), 502
+
+if __name__ == '__main__':
+    app.run(debug=True, port=5000)

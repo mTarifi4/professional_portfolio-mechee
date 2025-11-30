@@ -71,3 +71,47 @@ class VinCache(db.Model):
             'manufacturer': self.manufacturer,
             'vehicle_type': self.vehicle_type
         }
+
+
+class Vehicle(db.Model):
+    __tablename__ = 'vehicles'
+    
+    id = db.Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id'), nullable=False)
+    vin = db.Column(db.String(17), nullable=True)
+    year = db.Column(db.String(10), nullable=True)
+    make = db.Column(db.String(100), nullable=False)
+    model = db.Column(db.String(100), nullable=False)
+    nickname = db.Column(db.String(100), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    
+    __table_args__ = (
+        db.UniqueConstraint('user_id', 'vin', name='unique_user_vin'),
+    )
+
+    def __repr__(self):
+        return f'<Vehicle {self.id}>'
+    
+    def to_dict(self):
+        return {
+            'id': str(self.id),
+            'user_id': str(self.user_id),
+            'vin': self.vin,
+            'year': self.year,
+            'make': self.make,
+            'model': self.model,
+            'nickname': self.nickname,
+            'display_name': self.get_display_name()
+        }
+    
+    def get_display_name(self):
+        if self.nickname:
+            return self.nickname
+        parts = []
+        if self.year:
+            parts.append(self.year)
+        if self.make:
+            parts.append(self.make)
+        if self.model:
+            parts.append(self.model)
+        return ' '.join(parts) if parts else 'Unknown Vehicle'

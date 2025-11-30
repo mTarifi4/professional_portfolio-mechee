@@ -77,18 +77,20 @@ def lookup_vin(vin, db, VinCache):
     return None
 
 
-def get_diagnosis(vin, symptom, db=None, VinCache=None):
+def get_diagnosis(vin, symptom, db=None, VinCache=None, provided_vehicle_info=None):
     """
     Generate a diagnostic checklist based on VIN and symptom.
     Uses VIN lookup to provide vehicle-specific diagnostics with graceful fallback.
+    Can also accept pre-provided vehicle info (from saved vehicles or manual entry).
     """
-    vehicle_info = None
+    vehicle_info = provided_vehicle_info
     vehicle_description = "Electric Vehicle"
     
-    if db and VinCache and vin:
+    if not vehicle_info and db and VinCache and vin:
         vehicle_info = lookup_vin(vin, db, VinCache)
-        if vehicle_info and vehicle_info.get('make'):
-            vehicle_description = f"{vehicle_info.get('year', '')} {vehicle_info.get('make', '')} {vehicle_info.get('model', '')}".strip()
+    
+    if vehicle_info and vehicle_info.get('make'):
+        vehicle_description = f"{vehicle_info.get('year', '')} {vehicle_info.get('make', '')} {vehicle_info.get('model', '')}".strip()
     
     symptom_lower = symptom.lower() if symptom else ""
     

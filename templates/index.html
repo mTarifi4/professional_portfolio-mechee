@@ -24,11 +24,50 @@
         <h2 class="text-xl font-bold text-gray-800 mb-4">Run Diagnostic</h2>
         <form id="diagnostic-form">
             <div class="mb-4">
-                <label for="vin" class="block text-sm font-medium text-gray-700 mb-1">Vehicle Identification Number (VIN)</label>
-                <input type="text" id="vin" name="vin" required maxlength="17"
-                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    placeholder="Enter 17-character VIN">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Select Vehicle</label>
+                <select id="vehicle-select" 
+                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 mb-2">
+                    <option value="new-vin">Enter VIN</option>
+                    <option value="manual">Enter details manually</option>
+                </select>
             </div>
+
+            <div id="vin-input-section">
+                <div class="mb-4">
+                    <label for="vin" class="block text-sm font-medium text-gray-700 mb-1">Vehicle Identification Number (VIN)</label>
+                    <input type="text" id="vin" name="vin" maxlength="17"
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        placeholder="Enter 17-character VIN">
+                </div>
+            </div>
+
+            <div id="manual-input-section" class="hidden">
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label for="manual-year" class="block text-sm font-medium text-gray-700 mb-1">Year</label>
+                        <input type="text" id="manual-year" maxlength="4"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                            placeholder="2024">
+                    </div>
+                    <div>
+                        <label for="manual-make" class="block text-sm font-medium text-gray-700 mb-1">Make *</label>
+                        <input type="text" id="manual-make"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                            placeholder="Tesla">
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label for="manual-model" class="block text-sm font-medium text-gray-700 mb-1">Model *</label>
+                    <input type="text" id="manual-model"
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        placeholder="Model 3">
+                </div>
+                <div class="mb-4 flex items-center">
+                    <input type="checkbox" id="save-vehicle" class="mr-2 h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded">
+                    <label for="save-vehicle" class="text-sm text-gray-700">Save this vehicle for future diagnostics</label>
+                </div>
+            </div>
+
             <div class="mb-4">
                 <label for="symptom" class="block text-sm font-medium text-gray-700 mb-1">Symptom Description</label>
                 <textarea id="symptom" name="symptom" required rows="3"
@@ -67,6 +106,7 @@
 <script>
     let currentUserId = localStorage.getItem('ev_user_id');
     let currentEmail = localStorage.getItem('ev_user_email');
+    let savedVehicles = [];
 
     const emailSection = document.getElementById('email-section');
     const diagnosticSection = document.getElementById('diagnostic-section');
@@ -76,10 +116,28 @@
     const loadingOverlay = document.getElementById('loading-overlay');
     const userEmailSpan = document.getElementById('user-email');
     const usageBadge = document.getElementById('usage-badge');
+    const vehicleSelect = document.getElementById('vehicle-select');
+    const vinInputSection = document.getElementById('vin-input-section');
+    const manualInputSection = document.getElementById('manual-input-section');
 
     if (currentUserId && currentEmail) {
         showDiagnosticForm();
+        loadSavedVehicles();
     }
+
+    vehicleSelect.addEventListener('change', () => {
+        const value = vehicleSelect.value;
+        if (value === 'new-vin') {
+            vinInputSection.classList.remove('hidden');
+            manualInputSection.classList.add('hidden');
+        } else if (value === 'manual') {
+            vinInputSection.classList.add('hidden');
+            manualInputSection.classList.remove('hidden');
+        } else {
+            vinInputSection.classList.add('hidden');
+            manualInputSection.classList.add('hidden');
+        }
+    });
 
     document.getElementById('email-form').addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -100,6 +158,7 @@
                 localStorage.setItem('ev_user_email', currentEmail);
                 updateUsageBadge(data.usage_count);
                 showDiagnosticForm();
+                loadSavedVehicles();
             } else {
                 alert(data.error || 'Registration failed');
             }
@@ -112,8 +171,36 @@
     document.getElementById('diagnostic-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         
-        const vin = document.getElementById('vin').value;
+        const selectedValue = vehicleSelect.value;
         const symptom = document.getElementById('symptom').value;
+        
+        let requestBody = { user_id: currentUserId, symptom };
+        
+        if (selectedValue === 'new-vin') {
+            const vin = document.getElementById('vin').value;
+            if (!vin) {
+                alert('Please enter a VIN');
+                return;
+            }
+            requestBody.vin = vin;
+        } else if (selectedValue === 'manual') {
+            const make = document.getElementById('manual-make').value;
+            const model = document.getElementById('manual-model').value;
+            const year = document.getElementById('manual-year').value;
+            
+            if (!make || !model) {
+                alert('Please enter at least Make and Model');
+                return;
+            }
+            
+            requestBody.vehicle = { make, model, year };
+            
+            if (document.getElementById('save-vehicle').checked) {
+                await saveVehicle({ make, model, year });
+            }
+        } else {
+            requestBody.vehicle_id = selectedValue;
+        }
         
         loadingOverlay.classList.remove('hidden');
         
@@ -121,7 +208,7 @@
             const response = await fetch('/api/diagnose', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ user_id: currentUserId, vin, symptom })
+                body: JSON.stringify(requestBody)
             });
             
             loadingOverlay.classList.add('hidden');
@@ -167,6 +254,79 @@
     document.getElementById('close-coming-soon-btn').addEventListener('click', () => {
         comingSoonModal.classList.add('hidden');
     });
+
+    async function loadSavedVehicles() {
+        try {
+            const response = await fetch(`/api/vehicles?user_id=${currentUserId}`);
+            const data = await response.json();
+            
+            if (response.ok && data.vehicles) {
+                savedVehicles = data.vehicles;
+                updateVehicleDropdown();
+            }
+        } catch (error) {
+            console.error('Error loading vehicles:', error);
+        }
+    }
+
+    function updateVehicleDropdown() {
+        const defaultOptions = vehicleSelect.querySelectorAll('option[value="new-vin"], option[value="manual"]');
+        vehicleSelect.innerHTML = '';
+        
+        if (savedVehicles.length > 0) {
+            const savedGroup = document.createElement('optgroup');
+            savedGroup.label = 'My Saved Vehicles';
+            savedVehicles.forEach(v => {
+                const option = document.createElement('option');
+                option.value = v.id;
+                option.textContent = v.display_name;
+                savedGroup.appendChild(option);
+            });
+            vehicleSelect.appendChild(savedGroup);
+        }
+        
+        const newGroup = document.createElement('optgroup');
+        newGroup.label = 'Add New Vehicle';
+        
+        const vinOption = document.createElement('option');
+        vinOption.value = 'new-vin';
+        vinOption.textContent = 'Enter VIN';
+        newGroup.appendChild(vinOption);
+        
+        const manualOption = document.createElement('option');
+        manualOption.value = 'manual';
+        manualOption.textContent = 'Enter details manually';
+        newGroup.appendChild(manualOption);
+        
+        vehicleSelect.appendChild(newGroup);
+        
+        if (savedVehicles.length > 0) {
+            vehicleSelect.value = savedVehicles[0].id;
+            vinInputSection.classList.add('hidden');
+            manualInputSection.classList.add('hidden');
+        } else {
+            vehicleSelect.value = 'new-vin';
+        }
+    }
+
+    async function saveVehicle(vehicleData) {
+        try {
+            const response = await fetch('/api/vehicles', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    user_id: currentUserId,
+                    ...vehicleData
+                })
+            });
+            
+            if (response.ok) {
+                await loadSavedVehicles();
+            }
+        } catch (error) {
+            console.error('Error saving vehicle:', error);
+        }
+    }
 
     function showDiagnosticForm() {
         emailSection.classList.add('hidden');

@@ -12,7 +12,7 @@ A Flask web application that allows mechanics to input vehicle data (VIN, Sympto
 ## Project Structure
 ```
 ├── main.py                          # App entry point, routes
-├── models.py                        # Database models (User, Session, VinCache)
+├── models.py                        # Database models (User, Session, VinCache, Vehicle)
 ├── utils.py                         # VIN lookup + AI diagnosis functions
 ├── templates/
 │   ├── base.html                    # Layout with Navbar and Tailwind CDN
@@ -64,6 +64,31 @@ Uses PostgreSQL with the following tables:
 | user_id | UUID | Reference to user |
 | created_at | timestamp | When the intent was logged |
 
+### Vehicles Table
+| Column | Type | Description |
+|--------|------|-------------|
+| id | UUID | Primary key |
+| user_id | UUID | Reference to user (FK) |
+| vin | varchar(17) | Optional VIN number |
+| year | varchar(10) | Model year |
+| make | varchar(100) | Vehicle make (required) |
+| model | varchar(100) | Vehicle model (required) |
+| nickname | varchar(100) | Optional display name |
+| created_at | timestamp | When the vehicle was saved |
+
+## Saved Vehicles Feature
+Users can save vehicles for quick access in future diagnostics.
+
+**Three ways to run diagnostics:**
+1. **Enter VIN** - Uses NHTSA API to look up vehicle details
+2. **Select saved vehicle** - Choose from previously saved vehicles
+3. **Enter manually** - Type in year, make, model (with option to save)
+
+**Benefits:**
+- No VIN required for quick diagnostics
+- Saved vehicles appear in dropdown for fast selection
+- Vehicle info reusable across multiple diagnoses
+
 ## VIN Lookup Feature
 The application integrates with the free NHTSA (National Highway Traffic Safety Administration) API to decode VIN numbers.
 
@@ -85,9 +110,22 @@ Register or retrieve a user by email.
 - **Input**: `{ "email": "user@example.com" }`
 - **Output**: `{ "user_id": "uuid", "email": "...", "usage_count": 0, "is_premium": false }`
 
+### GET /api/vehicles
+Get user's saved vehicles.
+- **Input**: Query param `user_id`
+- **Output**: `{ "vehicles": [{ "id": "uuid", "display_name": "...", ... }] }`
+
+### POST /api/vehicles
+Save a new vehicle.
+- **Input**: `{ "user_id": "uuid", "make": "...", "model": "...", "year": "...", "nickname": "..." }`
+- **Output**: `{ "success": true, "vehicle": {...} }`
+
 ### POST /api/diagnose
 Run a diagnostic check (subject to paywall after 5 uses).
-- **Input**: `{ "user_id": "uuid", "vin": "...", "symptom": "..." }`
+- **Input Options**:
+  - VIN lookup: `{ "user_id": "uuid", "vin": "...", "symptom": "..." }`
+  - Saved vehicle: `{ "user_id": "uuid", "vehicle_id": "uuid", "symptom": "..." }`
+  - Manual entry: `{ "user_id": "uuid", "vehicle": { "make": "...", "model": "...", "year": "..." }, "symptom": "..." }`
 - **Output (200)**: `{ "diagnosis": {...}, "usage_count": n, "remaining": m }`
 - **Output (402)**: `{ "error": "Free usage limit reached..." }` (Paywall triggered)
 
@@ -109,6 +147,7 @@ Serve diagnostic images from static folder.
 The Flask server runs on port 5000 and is accessible via the webview.
 
 ## Recent Changes
+- November 30, 2025: Added "My Vehicles" feature - save and reuse vehicles, manual entry option
 - November 30, 2025: Added VIN lookup with NHTSA API integration, caching, and graceful fallback
 - November 30, 2025: Built EV Diagnostics MVP with paywall functionality
 - November 29, 2025: Initial database setup with PostgreSQL

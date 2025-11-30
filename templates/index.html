@@ -107,6 +107,12 @@
     let currentUserId = localStorage.getItem('ev_user_id');
     let currentEmail = localStorage.getItem('ev_user_email');
     let savedVehicles = [];
+    
+    let browserSessionId = sessionStorage.getItem('ev_session_id');
+    if (!browserSessionId) {
+        browserSessionId = 'session_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+        sessionStorage.setItem('ev_session_id', browserSessionId);
+    }
 
     const emailSection = document.getElementById('email-section');
     const diagnosticSection = document.getElementById('diagnostic-section');
@@ -174,7 +180,7 @@
         const selectedValue = vehicleSelect.value;
         const symptom = document.getElementById('symptom').value;
         
-        let requestBody = { user_id: currentUserId, symptom };
+        let requestBody = { user_id: currentUserId, symptom, session_id: browserSessionId };
         
         if (selectedValue === 'new-vin') {
             const vin = document.getElementById('vin').value;

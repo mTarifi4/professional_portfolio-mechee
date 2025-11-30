@@ -6,13 +6,14 @@ A Flask web application that allows mechanics to input vehicle data (VIN, Sympto
 ## Tech Stack
 - **Backend**: Python (Flask)
 - **Database**: Replit PostgreSQL (using SQLAlchemy + psycopg2)
+- **AI**: LangChain + OpenAI GPT-4o-mini (optional Pinecone RAG)
 - **Frontend**: Jinja2 Templates + TailwindCSS (via CDN) + Vanilla JS
 - **Images**: Static SVG files for diagnostic diagrams
 
 ## Project Structure
 ```
 ├── main.py                          # App entry point, routes
-├── models.py                        # Database models (User, Session, VinCache, Vehicle)
+├── models.py                        # Database models (User, Session, VinCache, Vehicle, ChatHistory)
 ├── utils.py                         # VIN lookup + AI diagnosis functions
 ├── templates/
 │   ├── base.html                    # Layout with Navbar and Tailwind CDN
@@ -75,6 +76,50 @@ Uses PostgreSQL with the following tables:
 | model | varchar(100) | Vehicle model (required) |
 | nickname | varchar(100) | Optional display name |
 | created_at | timestamp | When the vehicle was saved |
+
+### ChatHistory Table
+| Column | Type | Description |
+|--------|------|-------------|
+| id | serial | Primary key |
+| session_id | varchar(100) | Browser session identifier (indexed) |
+| role | varchar(20) | Message role ('user' or 'assistant') |
+| message | text | The message content |
+| created_at | timestamp | When the message was created |
+
+## AI-Powered Diagnostics
+
+The application uses LangChain with OpenAI GPT-4o-mini to generate intelligent, context-aware diagnostic checklists.
+
+### How It Works
+1. User submits vehicle info + symptom
+2. System retrieves recent chat history from PostgreSQL (up to 4 messages)
+3. If Pinecone is configured, retrieves relevant EV maintenance documents
+4. LLM generates structured diagnostic steps with strict image validation
+5. Response is saved to chat history for context in follow-up questions
+
+### Configuration
+Set these environment variables to enable AI features:
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| OPENAI_API_KEY | Yes | OpenAI API key for GPT-4o-mini |
+| PINECONE_API_KEY | No | Pinecone API key for RAG (optional) |
+| PINECONE_INDEX | No | Pinecone index name (default: "ev-maintenance-rag") |
+
+### Fallback Behavior
+If OPENAI_API_KEY is not configured or the API fails, the system falls back to a generic diagnostic procedure with 4 standard steps (safety isolation, DTC scan, visual inspection, documentation).
+
+### Session History
+- Chat history resets each browser session (uses sessionStorage)
+- History is stored in PostgreSQL for AI context
+- Only the last 4 messages are used to keep token usage low
+
+### Pinecone RAG Setup (Future Enhancement)
+To index EV maintenance documents for enhanced diagnostics:
+1. Create a Pinecone account and index named "ev-maintenance-rag"
+2. Use OpenAI's text-embedding-3-small model for embeddings
+3. Index service manuals, TSBs, and diagnostic procedures
+4. Set PINECONE_API_KEY environment variable
 
 ## Saved Vehicles Feature
 Users can save vehicles for quick access in future diagnostics.
@@ -147,6 +192,8 @@ Serve diagnostic images from static folder.
 The Flask server runs on port 5000 and is accessible via the webview.
 
 ## Recent Changes
+- November 30, 2025: Integrated AI-powered diagnostics with LangChain + OpenAI GPT-4o-mini
+- November 30, 2025: Added chat history to PostgreSQL for conversation context
 - November 30, 2025: Added "My Vehicles" feature - save and reuse vehicles, manual entry option
 - November 30, 2025: Added VIN lookup with NHTSA API integration, caching, and graceful fallback
 - November 30, 2025: Built EV Diagnostics MVP with paywall functionality

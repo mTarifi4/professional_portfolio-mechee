@@ -1,7 +1,7 @@
 import os
 
 from flask import Flask, render_template, request, jsonify, send_from_directory
-from models import db, User, Session, UpgradeIntent, VinCache, Vehicle
+from models import db, User, Session, UpgradeIntent, VinCache, Vehicle, ChatHistory
 from utils import get_diagnosis
 
 app = Flask(__name__)
@@ -116,6 +116,7 @@ def diagnose():
     vehicle_id = data.get('vehicle_id')
     manual_vehicle = data.get('vehicle')
     symptom = data.get('symptom')
+    browser_session_id = data.get('session_id', 'default')
     
     if not user_id or not symptom:
         return jsonify({'error': 'user_id and symptom are required'}), 400
@@ -164,9 +165,15 @@ def diagnose():
     db.session.commit()
     
     if vehicle_info:
-        diagnosis = get_diagnosis(session_vin, symptom, db, VinCache, vehicle_info)
+        diagnosis = get_diagnosis(
+            session_vin, symptom, db, VinCache, vehicle_info,
+            session_id=browser_session_id, ChatHistory=ChatHistory
+        )
     else:
-        diagnosis = get_diagnosis(vin, symptom, db, VinCache)
+        diagnosis = get_diagnosis(
+            vin, symptom, db, VinCache,
+            session_id=browser_session_id, ChatHistory=ChatHistory
+        )
     
     return jsonify({
         'diagnosis': diagnosis,

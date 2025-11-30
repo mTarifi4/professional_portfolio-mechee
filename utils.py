@@ -1,4 +1,117 @@
+import os
+import logging
+from typing import List, Optional, Literal
 import requests
+
+from pydantic import BaseModel, Field
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+ValidImage = Literal["battery_diagram.svg", "fuse_diagram.svg", None]
+
+
+class DiagnosticStep(BaseModel):
+    order: int = Field(description="The sequential step number")
+    action: str = Field(description="Action title (e.g., 'Check Voltage')")
+    detail: str = Field(description="Precise technical instruction")
+    image_ref: Optional[ValidImage] = Field(
+        description="Select 'battery_diagram.svg' for HV/Battery issues, 'fuse_diagram.svg' for wiring, else null",
+        default=None
+    )
+
+
+class DiagnosisResponse(BaseModel):
+    title: str = Field(description="A professional title for the diagnosis")
+    steps: List[DiagnosticStep]
+
+
+llm_structured = None
+vectorstore = None
+rag_initialized = False
+
+
+def initialize_rag():
+    """Lazy loader for RAG components - only initializes if API keys are present"""
+    global llm_structured, vectorstore, rag_initialized
+    
+    if rag_initialized:
+        return
+    
+    rag_initialized = True
+    
+    openai_key = os.environ.get("OPENAI_API_KEY")
+    pinecone_key = os.environ.get("PINECONE_API_KEY")
+    
+    if not openai_key:
+        logger.info("OPENAI_API_KEY not configured - using fallback diagnostics")
+        return
+    
+    try:
+        from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+        from langchain_pinecone import PineconeVectorStore
+        
+        llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+        llm_structured = llm.with_structured_output(DiagnosisResponse)
+        logger.info("OpenAI LLM initialized successfully")
+        
+        if pinecone_key:
+            try:
+                index_name = os.environ.get("PINECONE_INDEX", "ev-maintenance-rag")
+                embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
+                vectorstore = PineconeVectorStore(
+                    index_name=index_name,
+                    embedding=embeddings
+                )
+                logger.info(f"Pinecone vectorstore initialized: {index_name}")
+            except Exception as e:
+                logger.warning(f"Pinecone initialization failed (optional): {e}")
+                vectorstore = None
+        else:
+            logger.info("PINECONE_API_KEY not configured - RAG disabled, using direct LLM")
+            
+    except Exception as e:
+        logger.error(f"LLM initialization failed: {e}")
+        llm_structured = None
+
+
+def get_chat_history(session_id, db, ChatHistory, limit=4):
+    """Retrieve recent chat history from PostgreSQL for a session"""
+    try:
+        messages = ChatHistory.query.filter_by(session_id=session_id)\
+            .order_by(ChatHistory.created_at.desc())\
+            .limit(limit)\
+            .all()
+        messages = list(reversed(messages))
+        return messages
+    except Exception as e:
+        logger.warning(f"Failed to retrieve chat history: {e}")
+        return []
+
+
+def save_chat_message(session_id, role, message, db, ChatHistory):
+    """Save a chat message to PostgreSQL"""
+    try:
+        chat_entry = ChatHistory(
+            session_id=session_id,
+            role=role,
+            message=message
+        )
+        db.session.add(chat_entry)
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f"Failed to save chat message: {e}")
+
+
+def clear_session_history(session_id, db, ChatHistory):
+    """Clear chat history for a session (called on new browser session)"""
+    try:
+        ChatHistory.query.filter_by(session_id=session_id).delete()
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f"Failed to clear session history: {e}")
 
 
 def lookup_vin_from_api(vin):
@@ -32,7 +145,7 @@ def lookup_vin_from_api(vin):
         return None
 
     except requests.exceptions.RequestException as e:
-        print(f"NHTSA API request failed: {e}")
+        logger.warning(f"NHTSA API request failed: {e}")
         return None
 
 
@@ -49,10 +162,10 @@ def lookup_vin(vin, db, VinCache):
     
     cached = VinCache.query.get(vin)
     if cached:
-        print(f"VIN cache hit: {vin}")
+        logger.info(f"VIN cache hit: {vin}")
         return cached.to_dict()
     
-    print(f"VIN cache miss, calling NHTSA API: {vin}")
+    logger.info(f"VIN cache miss, calling NHTSA API: {vin}")
     vehicle_data = lookup_vin_from_api(vin)
     
     if vehicle_data and vehicle_data.get('make'):
@@ -67,22 +180,69 @@ def lookup_vin(vin, db, VinCache):
         db.session.add(cache_entry)
         try:
             db.session.commit()
-            print(f"VIN cached: {vin}")
+            logger.info(f"VIN cached: {vin}")
         except Exception as e:
             db.session.rollback()
-            print(f"Failed to cache VIN: {e}")
+            logger.warning(f"Failed to cache VIN: {e}")
         
         return vehicle_data
     
     return None
 
 
-def get_diagnosis(vin, symptom, db=None, VinCache=None, provided_vehicle_info=None):
+def get_fallback_diagnosis(vehicle_description):
+    """
+    Single generic fallback diagnosis when AI is unavailable.
+    """
+    return {
+        "title": f"General Diagnostic Procedure - {vehicle_description}",
+        "steps": [
+            {
+                "order": 1,
+                "action": "Perform Safety Isolation",
+                "detail": "Disconnect 12V negative terminal. Verify HV system lockout before proceeding.",
+                "image_ref": "battery_diagram.svg"
+            },
+            {
+                "order": 2,
+                "action": "Scan for Diagnostic Trouble Codes",
+                "detail": "Connect OBDII/manufacturer-specific scanner to read current and stored faults.",
+                "image_ref": None
+            },
+            {
+                "order": 3,
+                "action": "Visual Inspection",
+                "detail": "Inspect relevant components for physical damage, loose connections, or wear.",
+                "image_ref": "fuse_diagram.svg"
+            },
+            {
+                "order": 4,
+                "action": "Document Findings",
+                "detail": "Record all fault codes and observations for further diagnosis.",
+                "image_ref": None
+            }
+        ]
+    }
+
+
+def get_diagnosis(vin, symptom, db=None, VinCache=None, provided_vehicle_info=None, 
+                  session_id="default", ChatHistory=None):
     """
     Generate a diagnostic checklist based on VIN and symptom.
-    Uses VIN lookup to provide vehicle-specific diagnostics with graceful fallback.
-    Can also accept pre-provided vehicle info (from saved vehicles or manual entry).
+    Uses AI (OpenAI + optional Pinecone RAG) when available, 
+    falls back to generic response otherwise.
+    
+    Args:
+        vin: Vehicle Identification Number
+        symptom: Description of the issue
+        db: Database session
+        VinCache: VIN cache model
+        provided_vehicle_info: Pre-provided vehicle data (from saved vehicles or manual entry)
+        session_id: Browser session ID for chat history
+        ChatHistory: ChatHistory model for conversation persistence
     """
+    initialize_rag()
+    
     vehicle_info = provided_vehicle_info
     vehicle_description = "Electric Vehicle"
     
@@ -92,123 +252,78 @@ def get_diagnosis(vin, symptom, db=None, VinCache=None, provided_vehicle_info=No
     if vehicle_info and vehicle_info.get('make'):
         vehicle_description = f"{vehicle_info.get('year', '')} {vehicle_info.get('make', '')} {vehicle_info.get('model', '')}".strip()
     
-    symptom_lower = symptom.lower() if symptom else ""
+    if llm_structured and symptom:
+        try:
+            from langchain_core.prompts import ChatPromptTemplate
+            
+            history_summary = "No previous history."
+            if db and ChatHistory and session_id:
+                chat_messages = get_chat_history(session_id, db, ChatHistory)
+                if chat_messages:
+                    history_summary = "\n".join([
+                        f"{msg.role}: {msg.message}" for msg in chat_messages
+                    ])
+            
+            context_str = ""
+            if vectorstore:
+                try:
+                    retriever = vectorstore.as_retriever(
+                        search_type="mmr",
+                        search_kwargs={"k": 4, "lambda_mult": 0.5}
+                    )
+                    docs = retriever.invoke(f"{vehicle_description} {symptom}")
+                    context_str = "\n\n".join([d.page_content for d in docs])
+                    logger.info(f"Retrieved {len(docs)} documents from Pinecone")
+                except Exception as e:
+                    logger.warning(f"Pinecone retrieval failed: {e}")
+                    context_str = ""
+            
+            system_prompt = """You are an expert EV Diagnostic Technician.
+Create a diagnostic checklist for: {vehicle}.
+
+CONVERSATION HISTORY:
+{history_summary}
+
+{context_section}
+
+RULES:
+1. SAFETY: If High Voltage is involved, Step 1 MUST be safety isolation.
+2. STEPS: Generate between 3 and 5 logical, actionable steps.
+3. IMAGES: Use 'battery_diagram.svg' for battery/HV issues, 'fuse_diagram.svg' for wiring/fuse issues, or null for other steps.
+4. Be specific to the vehicle and symptom described.
+"""
+            
+            context_section = ""
+            if context_str:
+                context_section = f"REFERENCE DOCUMENTATION:\n{context_str}"
+            
+            prompt = ChatPromptTemplate.from_messages([
+                ("system", system_prompt),
+                ("human", "Symptom: {symptom}"),
+            ])
+            
+            chain = prompt | llm_structured
+            
+            response = chain.invoke({
+                "vehicle": vehicle_description,
+                "history_summary": history_summary,
+                "context_section": context_section,
+                "symptom": symptom
+            })
+            
+            if db and ChatHistory and session_id:
+                save_chat_message(session_id, "user", symptom, db, ChatHistory)
+                save_chat_message(session_id, "assistant", f"Diagnosis: {response.title}", db, ChatHistory)
+            
+            return {
+                "title": response.title,
+                "vehicle_info": vehicle_info,
+                "steps": [step.model_dump() for step in response.steps]
+            }
+            
+        except Exception as e:
+            logger.error(f"AI diagnosis failed: {e}")
     
-    if "battery" in symptom_lower or "charge" in symptom_lower or "range" in symptom_lower:
-        title = f"Battery/Charging Issue - {vehicle_description}"
-        steps = [
-            {
-                "order": 1,
-                "action": "Check 12V Auxiliary Battery",
-                "detail": "Test voltage and connections. Low 12V can prevent HV system activation.",
-                "image_ref": "battery_diagram.svg"
-            },
-            {
-                "order": 2,
-                "action": "Inspect Charging Port",
-                "detail": "Look for debris, damage, or corrosion on charging connector.",
-                "image_ref": None
-            },
-            {
-                "order": 3,
-                "action": "Check Battery Management System (BMS) Codes",
-                "detail": "Use diagnostic scanner to read HV battery module status.",
-                "image_ref": None
-            },
-            {
-                "order": 4,
-                "action": "Verify Charging Cable and EVSE",
-                "detail": "Test with alternate charging equipment if available.",
-                "image_ref": None
-            }
-        ]
-    elif "motor" in symptom_lower or "power" in symptom_lower or "acceleration" in symptom_lower:
-        title = f"Motor/Power Issue - {vehicle_description}"
-        steps = [
-            {
-                "order": 1,
-                "action": "Check Inverter Fault Codes",
-                "detail": "Scan for motor controller diagnostic trouble codes.",
-                "image_ref": None
-            },
-            {
-                "order": 2,
-                "action": "Inspect High Voltage Connections",
-                "detail": "With HV system disabled, check motor phase connections.",
-                "image_ref": "fuse_diagram.svg"
-            },
-            {
-                "order": 3,
-                "action": "Test Motor Temperature Sensors",
-                "detail": "Verify temperature readings are within normal range.",
-                "image_ref": None
-            },
-            {
-                "order": 4,
-                "action": "Check Coolant Level and Flow",
-                "detail": "Electric motors require proper thermal management.",
-                "image_ref": None
-            }
-        ]
-    elif "brake" in symptom_lower or "regen" in symptom_lower:
-        title = f"Regenerative Braking Issue - {vehicle_description}"
-        steps = [
-            {
-                "order": 1,
-                "action": "Check Brake System Codes",
-                "detail": "Scan ABS/stability control module for faults.",
-                "image_ref": None
-            },
-            {
-                "order": 2,
-                "action": "Verify Battery State of Charge",
-                "detail": "Regen braking may be limited when battery is near full.",
-                "image_ref": "battery_diagram.svg"
-            },
-            {
-                "order": 3,
-                "action": "Inspect Brake Pedal Position Sensor",
-                "detail": "Faulty sensor can affect regen calibration.",
-                "image_ref": None
-            },
-            {
-                "order": 4,
-                "action": "Check for Software Updates",
-                "detail": "Regen behavior may be adjustable via OTA update.",
-                "image_ref": None
-            }
-        ]
-    else:
-        title = f"HV Isolation Fault Detected - {vehicle_description}"
-        steps = [
-            {
-                "order": 1,
-                "action": "Disconnect 12V Battery",
-                "detail": "Remove negative terminal to disable low-voltage systems.",
-                "image_ref": "battery_diagram.svg"
-            },
-            {
-                "order": 2,
-                "action": "Check Pyro Fuse",
-                "detail": "Inspect high-voltage fuse for continuity.",
-                "image_ref": "fuse_diagram.svg"
-            },
-            {
-                "order": 3,
-                "action": "Measure HV Isolation Resistance",
-                "detail": "Use insulation tester to check for ground faults.",
-                "image_ref": None
-            },
-            {
-                "order": 4,
-                "action": "Inspect HV Wiring Harness",
-                "detail": "Look for chafing, moisture ingress, or damaged insulation.",
-                "image_ref": None
-            }
-        ]
-    
-    return {
-        "title": title,
-        "vehicle_info": vehicle_info,
-        "steps": steps
-    }
+    fallback = get_fallback_diagnosis(vehicle_description)
+    fallback["vehicle_info"] = vehicle_info
+    return fallback

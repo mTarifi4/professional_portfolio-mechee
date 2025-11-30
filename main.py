@@ -1,7 +1,7 @@
 import os
 
 from flask import Flask, render_template, request, jsonify, send_from_directory
-from models import db, User, Session, UpgradeIntent
+from models import db, User, Session, UpgradeIntent, VinCache
 from utils import get_diagnosis
 
 app = Flask(__name__)
@@ -75,7 +75,7 @@ def diagnose():
     db.session.add(session)
     db.session.commit()
     
-    diagnosis = get_diagnosis(vin, symptom)
+    diagnosis = get_diagnosis(vin, symptom, db, VinCache)
     
     return jsonify({
         'diagnosis': diagnosis,

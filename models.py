@@ -46,3 +46,28 @@ class UpgradeIntent(db.Model):
 
     def __repr__(self):
         return f'<UpgradeIntent {self.id}>'
+
+
+class VinCache(db.Model):
+    __tablename__ = 'vin_cache'
+    
+    vin = db.Column(db.String(17), primary_key=True)
+    year = db.Column(db.String(10), nullable=True)
+    make = db.Column(db.String(100), nullable=True)
+    model = db.Column(db.String(100), nullable=True)
+    manufacturer = db.Column(db.String(200), nullable=True)
+    vehicle_type = db.Column(db.String(100), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    def __repr__(self):
+        return f'<VinCache {self.vin}>'
+    
+    def to_dict(self):
+        return {
+            'vin': self.vin,
+            'year': self.year,
+            'make': self.make,
+            'model': self.model,
+            'manufacturer': self.manufacturer,
+            'vehicle_type': self.vehicle_type
+        }

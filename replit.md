@@ -12,8 +12,8 @@ A Flask web application that allows mechanics to input vehicle data (VIN, Sympto
 ## Project Structure
 ```
 ├── main.py                          # App entry point, routes
-├── models.py                        # Database models (User, Session)
-├── utils.py                         # Helper functions (mock AI diagnosis)
+├── models.py                        # Database models (User, Session, VinCache)
+├── utils.py                         # VIN lookup + AI diagnosis functions
 ├── templates/
 │   ├── base.html                    # Layout with Navbar and Tailwind CDN
 │   ├── index.html                   # Main dashboard
@@ -46,6 +46,38 @@ Uses PostgreSQL with the following tables:
 | symptom | text | Symptom description |
 | created_at | timestamp | When the session was created |
 
+### VinCache Table
+| Column | Type | Description |
+|--------|------|-------------|
+| vin | varchar(17) | Primary key - the VIN number |
+| year | varchar(10) | Model year |
+| make | varchar(100) | Vehicle make (e.g., TESLA) |
+| model | varchar(100) | Vehicle model (e.g., Model 3) |
+| manufacturer | varchar(200) | Manufacturer name |
+| vehicle_type | varchar(100) | Vehicle type (e.g., PASSENGER CAR) |
+| created_at | timestamp | When the cache entry was created |
+
+### UpgradeIntents Table
+| Column | Type | Description |
+|--------|------|-------------|
+| id | serial | Primary key |
+| user_id | UUID | Reference to user |
+| created_at | timestamp | When the intent was logged |
+
+## VIN Lookup Feature
+The application integrates with the free NHTSA (National Highway Traffic Safety Administration) API to decode VIN numbers.
+
+**How it works:**
+1. When a VIN is submitted, the system first checks the `vin_cache` table
+2. If not cached, it calls the NHTSA API to decode the VIN
+3. Valid results are cached in the database for future lookups
+4. If the API call fails or VIN is invalid, the system falls back to generic "Electric Vehicle" diagnostics
+
+**Benefits:**
+- Faster repeated lookups (cache hit)
+- Works even when NHTSA API is down (graceful fallback)
+- Vehicle-specific diagnostic titles (e.g., "2018 TESLA Model 3")
+
 ## API Endpoints
 
 ### POST /api/register
@@ -77,5 +109,6 @@ Serve diagnostic images from static folder.
 The Flask server runs on port 5000 and is accessible via the webview.
 
 ## Recent Changes
+- November 30, 2025: Added VIN lookup with NHTSA API integration, caching, and graceful fallback
 - November 30, 2025: Built EV Diagnostics MVP with paywall functionality
 - November 29, 2025: Initial database setup with PostgreSQL

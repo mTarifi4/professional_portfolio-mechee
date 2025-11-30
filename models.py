@@ -35,3 +35,14 @@ class Session(db.Model):
 
     def __repr__(self):
         return f'<Session {self.id}>'
+
+
+class UpgradeIntent(db.Model):
+    __tablename__ = 'upgrade_intents'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(UUID(as_uuid=True), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    def __repr__(self):
+        return f'<UpgradeIntent {self.id}>'

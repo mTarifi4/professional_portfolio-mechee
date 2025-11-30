@@ -1,7 +1,8 @@
 import os
 
-from flask import Flask
-from models import db, User
+from flask import Flask, render_template, request, jsonify, send_from_directory
+from models import db, User, Session, UpgradeIntent
+from utils import get_diagnosis
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "a secret key"
@@ -15,56 +16,103 @@ db.init_app(app)
 with app.app_context():
     db.create_all()
 
+FREE_USAGE_LIMIT = 5
+
 
 @app.route('/')
 def index():
-    return 'Hello from Flask!'
+    return render_template('index.html')
 
 
-@app.route('/test-db')
-def test_db():
-    try:
-        import random
-        import string
-        
-        random_suffix = ''.join(random.choices(string.ascii_lowercase, k=5))
-        test_email = f"testuser_{random_suffix}@example.com"
-        
-        new_user = User(email=test_email)
-        db.session.add(new_user)
+@app.route('/api/register', methods=['POST'])
+def register():
+    data = request.get_json()
+    email = data.get('email')
+    
+    if not email:
+        return jsonify({'error': 'Email is required'}), 400
+    
+    user = User.query.filter_by(email=email).first()
+    
+    if not user:
+        user = User(email=email)
+        db.session.add(user)
         db.session.commit()
-        
-        users = User.query.all()
-        user_list = [f"ID: {u.id}, Email: {u.email}, Usage: {u.usage_count}, Premium: {u.is_premium}" for u in users]
-        
-        return f"""
-        <h1>PostgreSQL Integration Test</h1>
-        <h2>Success!</h2>
-        <p><strong>Created user:</strong> {test_email}</p>
-        <h3>All users in database ({len(users)} total):</h3>
-        <ul>
-            {''.join(f'<li>{u}</li>' for u in user_list)}
-        </ul>
-        <p><a href="/test-db">Add another test user</a></p>
-        <p><a href="/clear-db">Clear all test users</a></p>
-        """
-    except Exception as e:
-        return f"<h1>Database Error</h1><p>{str(e)}</p>"
+    
+    return jsonify({
+        'user_id': str(user.id),
+        'email': user.email,
+        'usage_count': user.usage_count,
+        'is_premium': user.is_premium
+    })
 
 
-@app.route('/clear-db')
-def clear_db():
-    try:
-        count = User.query.count()
-        User.query.delete()
-        db.session.commit()
-        return f"""
-        <h1>Database Cleared</h1>
-        <p>Deleted {count} users from the database.</p>
-        <p><a href="/test-db">Run test again</a></p>
-        """
-    except Exception as e:
-        return f"<h1>Database Error</h1><p>{str(e)}</p>"
+@app.route('/api/diagnose', methods=['POST'])
+def diagnose():
+    data = request.get_json()
+    user_id = data.get('user_id')
+    vin = data.get('vin')
+    symptom = data.get('symptom')
+    
+    if not user_id or not vin or not symptom:
+        return jsonify({'error': 'user_id, vin, and symptom are required'}), 400
+    
+    user = User.query.filter_by(id=user_id).first()
+    
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+    
+    if user.usage_count >= FREE_USAGE_LIMIT and not user.is_premium:
+        return jsonify({'error': 'Free usage limit reached. Please upgrade to premium.'}), 402
+    
+    user.usage_count += 1
+    
+    session = Session(
+        user_id=user.id,
+        vin=vin,
+        symptom=symptom
+    )
+    db.session.add(session)
+    db.session.commit()
+    
+    diagnosis = get_diagnosis(vin, symptom)
+    
+    return jsonify({
+        'diagnosis': diagnosis,
+        'usage_count': user.usage_count,
+        'remaining': max(0, FREE_USAGE_LIMIT - user.usage_count)
+    })
+
+
+@app.route('/api/upgrade-intent', methods=['POST'])
+def upgrade_intent():
+    data = request.get_json()
+    user_id = data.get('user_id')
+    
+    if not user_id:
+        return jsonify({'error': 'user_id is required'}), 400
+    
+    user = User.query.filter_by(id=user_id).first()
+    
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+    
+    intent = UpgradeIntent(user_id=user.id)
+    db.session.add(intent)
+    db.session.commit()
+    
+    print(f"[UPGRADE INTENT] User {user.email} (ID: {user.id}) wants to upgrade to premium")
+    
+    return jsonify({
+        'success': True,
+        'message': 'Upgrade intent logged',
+        'intent_id': intent.id
+    })
+
+
+@app.route('/images/<filename>')
+def serve_image(filename):
+    return send_from_directory('static/images', filename)
 
 
 if __name__ == '__main__':

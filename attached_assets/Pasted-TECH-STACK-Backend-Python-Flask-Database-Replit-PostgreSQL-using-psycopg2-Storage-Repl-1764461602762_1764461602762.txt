@@ -1,0 +1,52 @@
+TECH STACK:
+- Backend: Python (Flask)
+- Database: Replit PostgreSQL (using psycopg2)
+- Storage: Replit Object Storage (for serving static schematic images)
+- Frontend: Jinja2 Templates + TailwindCSS (via CDN) + Vanilla JS
+- Auth: Supabase (Frontend integration only for now)
+
+REQUIREMENTS:
+
+1. FILE STRUCTURE:
+   - main.py (App entry point, routes)
+   - db.py (Database connection and table creation)
+   - utils.py (Helper functions for AI and Storage)
+   - templates/base.html (Layout with Navbar and Tailwind CDN)
+   - templates/index.html (Main dashboard)
+   - templates/components/paywall_modal.html (The upgrade popup)
+
+2. DATABASE (db.py):
+   - Use 'os.environ["DATABASE_URL"]' to connect.
+   - Create a function 'init_db' to create these tables if they don't exist:
+     - 'users': id (UUID, Primary Key), email (text), usage_count (int, default 0), is_premium (bool, default False).
+     - 'sessions': id (Serial), user_id (UUID), vin (text), symptom (text), created_at (Timestamp).
+
+3. BACKEND ROUTES (main.py):
+   - POST /api/diagnose:
+     - Inputs: user_id, vin, symptom.
+     - Logic: Check 'users' table. If usage_count >= 5 AND is_premium is False, return 402 Error.
+     - If < 5: Increment usage_count, log session, and return the Diagnostic JSON.
+   - POST /api/upgrade-intent:
+     - Input: user_id. Log that this user wants to upgrade. Return success.
+   - GET /images/<filename>:
+     - Use 'replit.object_storage' client to download the file from the 'diagnostics' bucket and serve it to the browser.
+
+4. MOCK AI LOGIC (utils.py):
+   - Create a 'get_diagnosis(vin, symptom)' function.
+   - It should return this exact dummy JSON for now:
+     {
+       "title": "HV Isolation Fault Detected",
+       "steps": [
+         {"order": 1, "action": "Disconnect 12V Battery", "detail": "Remove negative terminal.", "image_ref": "battery_diagram.png"},
+         {"order": 2, "action": "Check Pyro Fuse", "detail": "Inspect for continuity.", "image_ref": "fuse_diagram.png"}
+       ]
+     }
+
+5. FRONTEND (templates/index.html):
+   - Create a form (VIN, Symptom).
+   - Use JavaScript fetch() to call /api/diagnose.
+   - If 200 OK: Render the JSON steps into a result container dynamically.
+   - If 402 Payment Required: Unhide the Paywall Modal.
+   - The images in the result should point to '/images/filename'.
+
+Please scaffold the entire application.

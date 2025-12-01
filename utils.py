@@ -1,9 +1,9 @@
 import os
 import logging
-import requests
 from langchain_openai import ChatOpenAI
 
 from schemas import DiagnosisResponse
+from services.vehicle_service import VehicleService
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -77,82 +77,6 @@ def clear_session_history(session_id, db, ChatHistory):
         logger.warning(f"Failed to clear session history: {e}")
 
 
-def lookup_vin_from_api(vin):
-    """
-    Queries the NHTSA API to decode a VIN.
-    Returns a dictionary of vehicle attributes or None if failed.
-    """
-    base_url = "https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues"
-    
-    try:
-        response = requests.get(f"{base_url}/{vin}", params={'format': 'json'}, timeout=10)
-        response.raise_for_status()
-        
-        data = response.json()
-
-        if data.get('Results'):
-            vehicle_data = data['Results'][0]
-            
-            make = vehicle_data.get('Make')
-            if not make:
-                return None
-            
-            return {
-                'vin': vin,
-                'year': vehicle_data.get('ModelYear'),
-                'make': make,
-                'model': vehicle_data.get('Model'),
-                'manufacturer': vehicle_data.get('Manufacturer'),
-                'vehicle_type': vehicle_data.get('VehicleType'),
-            }
-        return None
-
-    except requests.exceptions.RequestException as e:
-        logger.warning(f"NHTSA API request failed: {e}")
-        return None
-
-
-def lookup_vin(vin, db, VinCache):
-    """
-    Look up VIN with caching. Checks database cache first, 
-    then calls NHTSA API if not found.
-    Returns vehicle data dict or None.
-    """
-    if len(vin) != 17:
-        return None
-    
-    vin = vin.upper()
-    
-    cached = VinCache.query.get(vin)
-    if cached:
-        logger.info(f"VIN cache hit: {vin}")
-        return cached.to_dict()
-    
-    logger.info(f"VIN cache miss, calling NHTSA API: {vin}")
-    vehicle_data = lookup_vin_from_api(vin)
-    
-    if vehicle_data and vehicle_data.get('make'):
-        cache_entry = VinCache(
-            vin=vin,
-            year=vehicle_data.get('year'),
-            make=vehicle_data.get('make'),
-            model=vehicle_data.get('model'),
-            manufacturer=vehicle_data.get('manufacturer'),
-            vehicle_type=vehicle_data.get('vehicle_type')
-        )
-        db.session.add(cache_entry)
-        try:
-            db.session.commit()
-            logger.info(f"VIN cached: {vin}")
-        except Exception as e:
-            db.session.rollback()
-            logger.warning(f"Failed to cache VIN: {e}")
-        
-        return vehicle_data
-    
-    return None
-
-
 def get_fallback_diagnosis(vehicle_description):
     """
     Single generic fallback diagnosis when AI is unavailable.
@@ -209,7 +133,8 @@ def get_diagnosis(vin, symptom, db=None, VinCache=None, provided_vehicle_info=No
     vehicle_description = "Electric Vehicle"
     
     if not vehicle_info and db and VinCache and vin:
-        vehicle_info = lookup_vin(vin, db, VinCache)
+        vehicle_service = VehicleService(db, VinCache)
+        vehicle_info = vehicle_service.lookup_vin(vin)
     
     if vehicle_info and vehicle_info.get('make'):
         vehicle_description = f"{vehicle_info.get('year', '')} {vehicle_info.get('make', '')} {vehicle_info.get('model', '')}".strip()

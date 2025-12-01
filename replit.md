@@ -12,9 +12,15 @@ A Flask web application that allows mechanics to input vehicle data (VIN, Sympto
 
 ## Project Structure
 ```
-├── main.py                          # App entry point, routes
+├── main.py                          # App entry point, routes, orchestrator factory
 ├── models.py                        # Database models (User, Session, VinCache, Vehicle, ChatHistory)
-├── utils.py                         # VIN lookup + AI diagnosis functions
+├── schemas.py                       # Pydantic models for structured AI output
+├── services/
+│   ├── ai_service.py                # Pure AI logic - LLM initialization, diagnosis generation, fallback
+│   ├── vehicle_service.py           # VIN lookup (NHTSA API + caching), saved vehicle retrieval
+│   ├── chat_service.py              # Conversation history management
+│   └── orchestrator.py              # DiagnosisOrchestrator - coordinates all services
+├── utils.py                         # Placeholder for future utility functions
 ├── templates/
 │   ├── base.html                    # Layout with Navbar and Tailwind CDN
 │   ├── index.html                   # Main dashboard
@@ -26,6 +32,35 @@ A Flask web application that allows mechanics to input vehicle data (VIN, Sympto
 │       └── fuse_diagram.svg         # Placeholder diagnostic image
 └── replit.md                        # Project documentation
 ```
+
+## Architecture
+
+### Service Layer Pattern
+The application uses a service-oriented architecture with dependency injection:
+
+```
+main.py (Routes)
+    │
+    ▼
+DiagnosisOrchestrator (Coordinates workflow)
+    │
+    ├── VehicleService (VIN lookup, saved vehicles)
+    ├── ChatService (Conversation history)
+    └── AIService (LLM diagnosis generation)
+```
+
+**Key Design Decisions:**
+- **AIService**: Singleton-like (created once at module level), pure AI logic with no database calls
+- **VehicleService/ChatService**: Created per-request with request-scoped database context
+- **DiagnosisOrchestrator**: Coordinates services, handles 3 workflow types (VIN, saved vehicle, manual entry)
+- **Authorization**: Checked before any state changes to prevent quota/session pollution
+
+### DiagnosisOrchestrator Methods
+| Method | Input | Description |
+|--------|-------|-------------|
+| `run_with_vin()` | VIN string | Decodes VIN via NHTSA API |
+| `run_with_saved_vehicle()` | vehicle_id + user_id | Retrieves user's saved vehicle (with ownership check) |
+| `run_with_manual_entry()` | vehicle dict | Uses manually entered make/model/year |
 
 ## Database
 Uses PostgreSQL with the following tables:
@@ -92,9 +127,12 @@ The application uses LangChain with OpenAI GPT-4o-mini to generate intelligent, 
 
 ### How It Works
 1. User submits vehicle info + symptom
-2. System retrieves recent chat history from PostgreSQL (up to 4 messages)
-3. LLM generates structured diagnostic steps with strict image validation
-4. Response is saved to chat history for context in follow-up questions
+2. DiagnosisOrchestrator coordinates the workflow:
+   - VehicleService retrieves vehicle data (VIN lookup, saved vehicle, or manual entry)
+   - ChatService retrieves conversation history (up to 4 messages)
+   - AIService generates structured diagnostic steps
+   - ChatService saves the interaction for future context
+3. Response returned with vehicle_info, title, and steps
 
 ### Configuration
 Set this environment variable to enable AI features:
@@ -104,7 +142,10 @@ Set this environment variable to enable AI features:
 | OPENAI_API_KEY | Yes | OpenAI API key for GPT-4o-mini |
 
 ### Fallback Behavior
-If OPENAI_API_KEY is not configured or the API fails, the system falls back to a generic diagnostic procedure with 4 standard steps (safety isolation, DTC scan, visual inspection, documentation).
+If OPENAI_API_KEY is not configured or the API fails, AIService falls back to a 3-step generic diagnostic procedure:
+1. Safety Isolation
+2. Scan DTCs
+3. Visual Inspection (includes symptom context)
 
 ### Session History
 - Chat history resets each browser session (uses sessionStorage)
@@ -116,19 +157,19 @@ Users can save vehicles for quick access in future diagnostics.
 
 **Three ways to run diagnostics:**
 1. **Enter VIN** - Uses NHTSA API to look up vehicle details
-2. **Select saved vehicle** - Choose from previously saved vehicles
+2. **Select saved vehicle** - Choose from previously saved vehicles (with ownership verification)
 3. **Enter manually** - Type in year, make, model (with option to save)
 
-**Benefits:**
-- No VIN required for quick diagnostics
-- Saved vehicles appear in dropdown for fast selection
-- Vehicle info reusable across multiple diagnoses
+**Security:**
+- Saved vehicle access is scoped by user_id
+- Authorization check happens before any state changes (quota, sessions)
+- Unauthorized requests return 404 without consuming quota
 
 ## VIN Lookup Feature
 The application integrates with the free NHTSA (National Highway Traffic Safety Administration) API to decode VIN numbers.
 
 **How it works:**
-1. When a VIN is submitted, the system first checks the `vin_cache` table
+1. When a VIN is submitted, VehicleService first checks the `vin_cache` table
 2. If not cached, it calls the NHTSA API to decode the VIN
 3. Valid results are cached in the database for future lookups
 4. If the API call fails or VIN is invalid, the system falls back to generic "Electric Vehicle" diagnostics
@@ -160,9 +201,10 @@ Run a diagnostic check (subject to paywall after 5 uses).
 - **Input Options**:
   - VIN lookup: `{ "user_id": "uuid", "vin": "...", "symptom": "..." }`
   - Saved vehicle: `{ "user_id": "uuid", "vehicle_id": "uuid", "symptom": "..." }`
-  - Manual entry: `{ "user_id": "uuid", "vehicle": { "make": "...", "model": "...", "year": "..." }, "symptom": "..." }`
+  - Manual entry: `{ "user_id": "uuid", "vehicle": { "make": "...", "model": "...", "year": "...", "vin": "..." }, "symptom": "..." }`
 - **Output (200)**: `{ "diagnosis": {...}, "usage_count": n, "remaining": m }`
 - **Output (402)**: `{ "error": "Free usage limit reached..." }` (Paywall triggered)
+- **Output (404)**: `{ "error": "Vehicle not found or unauthorized" }` (Invalid vehicle_id)
 
 ### POST /api/upgrade-intent
 Log that a user wants to upgrade to premium.
@@ -182,6 +224,9 @@ Serve diagnostic images from static folder.
 The Flask server runs on port 5000 and is accessible via the webview.
 
 ## Recent Changes
+- December 1, 2025: Refactored to service-based architecture with DiagnosisOrchestrator
+- December 1, 2025: Added AIService (pure AI logic), updated VehicleService (user-scoped saved vehicles)
+- December 1, 2025: Fixed authorization bypass - state changes only after successful auth
 - November 30, 2025: Integrated AI-powered diagnostics with LangChain + OpenAI GPT-4o-mini
 - November 30, 2025: Added chat history to PostgreSQL for conversation context
 - November 30, 2025: Added "My Vehicles" feature - save and reuse vehicles, manual entry option

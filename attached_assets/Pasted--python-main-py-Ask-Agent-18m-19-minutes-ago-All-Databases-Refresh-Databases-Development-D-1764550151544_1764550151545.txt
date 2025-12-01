@@ -1,0 +1,532 @@
+
+
+python main.py
+
+Ask Agent…
+18m
+ • 
+19 minutes ago
+
+
+All Databases
+
+Refresh
+Databases
+Development Database
+29.27MB / 10GB
+Billing Period
+Renews monthly, Dec 14
+Hours of Compute Used
+0.56 hours
+import os
+import logging
+from typing import List, Optional, Literal
+import requests
+from langchain_openai import ChatOpenAI
+
+from pydantic import BaseModel, Field
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+ValidImage = Literal["battery_diagram.svg", "fuse_diagram.svg", None]
+
+
+class DiagnosticStep(BaseModel):
+    order: int = Field(description="The sequential step number")
+    action: str = Field(description="Action title (e.g., 'Check Voltage')")
+    detail: str = Field(description="Precise technical instruction")
+    image_ref: Optional[ValidImage] = Field(
+        description="Select 'battery_diagram.svg' for HV/Battery issues, 'fuse_diagram.svg' for wiring, else null",
+        default=None
+    )
+
+
+class DiagnosisResponse(BaseModel):
+    title: str = Field(description="A professional title for the diagnosis")
+    steps: List[DiagnosticStep]
+
+
+llm_structured = None
+llm_initialized = False
+
+
+def initialize_llm():
+    """Lazy loader for LLM - only initializes if API key is present"""
+    global llm_structured, llm_initialized
+    
+    if llm_initialized:
+        return
+    
+    llm_initialized = True
+    
+    openai_key = os.environ.get("OPENAI_API_KEY")
+    
+    if not openai_key:
+        logger.info("OPENAI_API_KEY not configured - using fallback diagnostics")
+        return
+    
+    try:        
+        llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+        llm_structured = llm.with_structured_output(DiagnosisResponse)
+        logger.info("OpenAI LLM initialized successfully")
+            
+    except Exception as e:
+        logger.error(f"LLM initialization failed: {e}")
+        llm_structured = None
+
+
+def get_chat_history(session_id, db, ChatHistory, limit=4):
+    """Retrieve recent chat history from PostgreSQL for a session"""
+    try:
+        messages = ChatHistory.query.filter_by(session_id=session_id)\
+            .order_by(ChatHistory.created_at.desc())\
+            .limit(limit)\
+            .all()
+        messages = list(reversed(messages))
+        return messages
+import os
+
+from flask import Flask, render_template, request, jsonify, send_from_directory
+from models import db, User, Session, UpgradeIntent, VinCache, Vehicle, ChatHistory
+from utils import get_diagnosis
+
+app = Flask(__name__)
+app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "a secret key"
+app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get("DATABASE_URL")
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+    "pool_recycle": 300,
+    "pool_pre_ping": True,
+}
+db.init_app(app)
+
+with app.app_context():
+    db.create_all()
+
+FREE_USAGE_LIMIT = 5
+
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+
+@app.route('/api/register', methods=['POST'])
+def register():
+    data = request.get_json()
+    email = data.get('email')
+    
+    if not email:
+        return jsonify({'error': 'Email is required'}), 400
+    
+    user = User.query.filter_by(email=email).first()
+    
+    if not user:
+        user = User(email=email)
+        db.session.add(user)
+        db.session.commit()
+    
+    return jsonify({
+        'user_id': str(user.id),
+        'email': user.email,
+        'usage_count': user.usage_count,
+        'is_premium': user.is_premium
+    })
+
+
+@app.route('/api/vehicles', methods=['GET'])
+def get_vehicles():
+    user_id = request.args.get('user_id')
+    
+    if not user_id:
+        return jsonify({'error': 'user_id is required'}), 400
+    
+    user = User.query.filter_by(id=user_id).first()
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+    
+    vehicles = Vehicle.query.filter_by(user_id=user_id).order_by(Vehicle.created_at.desc()).all()
+    
+    return jsonify({
+        'vehicles': [v.to_dict() for v in vehicles]
+    })
+
+
+@app.route('/api/vehicles', methods=['POST'])
+def create_vehicle():
+    data = request.get_json()
+    user_id = data.get('user_id')
+    vin = data.get('vin')
+    year = data.get('year')
+    make = data.get('make')
+    model = data.get('model')
+    nickname = data.get('nickname')
+    
+    if not user_id:
+        return jsonify({'error': 'user_id is required'}), 400
+    
+    if not make or not model:
+        return jsonify({'error': 'make and model are required'}), 400
+    
+    user = User.query.filter_by(id=user_id).first()
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+    
+    if vin:
+        vin = vin.upper().strip()
+    user = User.query.filter_by(id=user_id).first()
+Integrations
+Search integrations
+
+Request an integration
+Replit managed
+These are built-in integrations that work automatically. Create an app and your agent can start using these right away.
+Name
+Type
+Replit Database
+PostgreSQL	
+
+Open
+Replit App Storage
+Object Storage	
+
+Open
+Replit Auth
+Authentication	
+
+Open
+Replit Domains
+Domains	
+
+Open
+Connectors
+These are first-party integrations Replit supports. Sign in once and build with them across your apps.
+Name
+Description
+Connection Status
+No connections added to this app
+MCP Servers for Replit Agent
+Beta
+Provide external context and tools to Replit Agent by connecting to external MCP servers.
+Name
+Description
+Connection Status
+
+Figma MCP
+Figma MCP
+Allow Replit Agent to view and rapidly build your designs from Figma	
+
+Sign in
+Want support for more MCPs?
+Tell us what MCP servers you'd like to use in Replit
+
+Share feedback
+Git Providers
+Connect your version control tools to use for authenticating to git remotes in your apps. Not accessible to Replit Agent.
+Name
+Description
+Connection Status
+
+GitHub
+GitHub
+Sync code to GitHub repositories from your Replit apps	
+Active
+
+Manage
+
+Bitbucket
+Bitbucket
+Sync code to Bitbucket repositories from your Replit apps	
+
+Sign in
+
+GitLab
+GitLab
+Sync code to GitLab projects from your Replit apps	
+
+Sign in
+Docs
+
+New Secret
+Secrets are accessible to anyone who has access to this App. To restrict secret access, you must update App invite permissions. For more information, visit our documentation.
+
+
+SESSION_SECRET
+
+••••••••
+
+
+
+DATABASE_URL
+
+••••••••
+
+
+
+PGDATABASE
+
+••••••••
+
+
+
+PGHOST
+
+••••••••
+
+
+
+PGPORT
+
+••••••••
+
+
+
+PGUSER
+
+••••••••
+
+
+
+PGPASSWORD
+
+••••••••
+
+
+
+OPENAI_API_KEY
+
+••••••••
+
+
+Access secret
+
+SESSION_SECRET
+
+SESSION_SECRET
+
+import os
+
+my_secret = os.environ['SESSION_SECRET']
+
+Edit as JSON
+
+Edit as .env
+
+
+
+/
+
+
+Open a new tab to test authentication and file uploads.
+New tab
+Learn more
+
+
+from datetime import datetime
+from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.dialects.postgresql import UUID
+import uuid
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+db = SQLAlchemy(model_class=Base)
+
+
+class User(db.Model):
+    __tablename__ = 'users'
+    
+    id = db.Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    email = db.Column(db.Text, nullable=False)
+    usage_count = db.Column(db.Integer, nullable=False, default=0)
+    is_premium = db.Column(db.Boolean, nullable=False, default=False)
+
+    def __repr__(self):
+        return f'<User {self.id}>'
+
+
+class Session(db.Model):
+    __tablename__ = 'sessions'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(UUID(as_uuid=True), nullable=False, default=uuid.uuid4)
+    vin = db.Column(db.Text, nullable=True)
+    symptom = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    def __repr__(self):
+        return f'<Session {self.id}>'
+
+
+class UpgradeIntent(db.Model):
+    __tablename__ = 'upgrade_intents'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(UUID(as_uuid=True), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    def __repr__(self):
+        return f'<UpgradeIntent {self.id}>'
+
+
+class VinCache(db.Model):
+    __tablename__ = 'vin_cache'
+    
+    vin = db.Column(db.String(17), primary_key=True)
+    year = db.Column(db.String(10), nullable=True)
+    make = db.Column(db.String(100), nullable=True)
+    model = db.Column(db.String(100), nullable=True)
+    manufacturer = db.Column(db.String(200), nullable=True)
+    vehicle_type = db.Column(db.String(100), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    def __repr__(self):
+        return f'<VinCache {self.vin}>'
+    
+    def to_dict(self):
+        return {
+            'vin': self.vin,
+            'year': self.year,
+            'make': self.make,
+            'model': self.model,
+            'manufacturer': self.manufacturer,
+            'vehicle_type': self.vehicle_type
+        }
+
+
+class ChatHistory(db.Model):
+    __tablename__ = 'chat_history'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    session_id = db.Column(db.String(100), nullable=False, index=True)
+    role = db.Column(db.String(20), nullable=False)  # 'user' or 'assistant'
+    message = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    def __repr__(self):
+
+Add a new table to store session information with VIN and symptom details
+
+
+
+Show previous events
+
+8 messages & 22 actions
+The fallback is working correctly. Let me check the logs to confirm there are no errors:
+Checkpoint made
+20 hours ago
+Saved progress at the end of the loop
+
+Rollback here
+
+Changes
+
+Preview
+6 minutes of work
+review everything in the system and ask questions if fixes are needed
+
+19 hours ago
+
+1 message & 6 actions
+The system looks good. Here's my review: **Server Status:** Running smoothly on port 5000 **What's Working:** - Flask server is running correctly - User registration works - Vehicle saving and retrieval works - Diagnostic API returns proper paywall (402) when limit is reached - Fallback diagnostics work when AI isn't configured - Usage count persists correctly across sessions - VIN lookup with NHTSA API and caching **One Minor Note:** The browser shows a Tailwind CSS CDN warning - this is just a development notice that you'd want to install Tailwind properly before deploying to production. It doesn't affect functionality now. **Questions for You:** 1. **API Keys** - Do you have an OpenAI API key ready to add? Once you add it to Secrets, the AI-powered diagnostics will automatically activate. 2. **Paywall Behavior** - I see a user hit the 402 paywall. Do you want me to: - Add a way to reset usage counts for testing? - Increase the free limit from 5? - Add a "premium" toggle for testing? 3. **Production Deployment** - The app is MVP-ready. Would you like me to configure it for deployment? I'd set up: - Gunicorn as the production server - Proper Tailwind CSS installation (removes the CDN warning) Let me know which of these you'd like me to work on, or if you have other questions!
+use this for OpenAI API key: OPENAI_API_KEY
+Paywall Behavior: keep it as is
+Production Deployment : preapre for deployment and conduct testing of all features first
+
+19 hours ago
+
+2 messages & 3 actions
+I'll set up the OpenAI integration securely and prepare everything for deployment. Let me first check if there's an OpenAI integration available:
+Start building
+19 hours ago
+Checkpoint made
+19 hours ago
+•
+Free
+Transitioned from Plan to Build mode
+
+Rollback here
+
+Changes
+
+Preview
+
+12 messages & 40 actions
+Let me get started. First, I'll request the OpenAI API key from you:
+Checkpoint made
+19 hours ago
+Saved progress at the end of the loop
+
+Rollback here
+
+Changes
+
+Preview
+3 minutes of work
+try the openAI testing again
+
+19 hours ago
+
+2 messages & 7 actions
+Still returning the fallback. Let me check the logs:
+try agin now and test the chat feature as well as all other API related features. including its ability to show the right diagram when promoted with something related to it
+
+19 hours ago
+
+4 messages & 16 actions
+AI is working! Got a detailed 5-step diagnosis with battery diagrams. Let me continue testing:
+Checkpoint made
+19 hours ago
+Saved progress at the end of the loop
+
+Rollback here
+
+Changes
+
+Preview
+1 minute of work
+remove all the code related to Pinecone
+
+20 minutes ago
+
+1 message & 21 actions
+Done! All Pinecone code has been removed. Here's what was cleaned up: **Removed:** - Pinecone imports and initialization - Vectorstore variable and RAG logic - langchain-pinecone package (plus 15 related dependencies) - All Pinecone documentation from replit.md **Verified Working:** The AI diagnostics still work perfectly - just tested and got a detailed 5-step diagnosis for a Supercharger issue. The logs now show a clean "OpenAI LLM initialized successfully" message with no Pinecone references. Your app is simpler and ready to deploy!
+Checkpoint made
+18 minutes ago
+Remove Pinecone integration and related code from the application
+
+Rollback here
+
+Changes
+
+Preview
+2 minutes of work
+how can the code be cleanded up and more structured to help scale this project later as more feature get added. suggest a plan for organizing the utils.py file first
+
+6 minutes ago
+
+1 message & 1 action
+Great question! Looking at your current `utils.py`, it's doing several different jobs that could be separated for better scalability. Here's my suggested structure: ## Current Issues with utils.py The file currently handles: 1. **Pydantic models** (DiagnosticStep, DiagnosisResponse) 2. **LLM initialization** (OpenAI setup) 3. **Chat history functions** (get, save, clear) 4. **VIN lookup** (NHTSA API + caching) 5. **Diagnosis generation** (AI + fallback) As you add features, this will become harder to maintain. ## Proposed Structure ``` ├── main.py # Flask routes only ├── models.py # Database models (already clean) ├── services/ │ ├── __init__.py │ ├── ai_service.py # LLM setup + diagnosis generation │ ├── vin_service.py # VIN lookup + NHTSA API │ └── chat_service.py # Chat history management ├── schemas/ │ ├── __init__.py │ └── diagnosis.py # Pydantic models (DiagnosticStep, DiagnosisResponse) ├── templates/ └── static/ ``` ## Benefits - **Single responsibility**: Each file does one thing well - **Easier testing**: Can test VIN lookup without AI dependencies - **Team-friendly**: Multiple people can work on different services - **Reusable**: Services can be imported independently - **Cleaner imports**: `from services.ai_service import get_diagnosis` Would you like me to implement this refactoring? I can: 1. Create the `services/` and `schemas/` directories 2. Split utils.py into focused modules 3. Update main.py imports 4. Keep all existing functionality working
+ask claryfying questions about this refactoring after you review it
+
+4 minutes ago
+
+Show 2 more
+
+Opened main.py
+
+Decided on code refactoring questions (6 seconds)
+After reviewing the code, here are my clarifying questions:
+
+1. Dependency Injection Pattern
+Currently, functions like get_chat_history(session_id, db, ChatHistory) receive the database and models as parameters. This is unusual for Flask apps.
+
+Option A: Keep passing db and models as parameters (current approach - flexible but verbose)
+Option B: Import db directly and use Flask's app context (simpler calls but tighter coupling)
+
+Which do you prefer?
+
+2. The get_diagnosis Function

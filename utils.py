@@ -2,6 +2,7 @@ import os
 import logging
 from typing import List, Optional, Literal
 import requests
+from langchain_openai import ChatOpenAI
 
 from pydantic import BaseModel, Field
 
@@ -27,48 +28,28 @@ class DiagnosisResponse(BaseModel):
 
 
 llm_structured = None
-vectorstore = None
-rag_initialized = False
+llm_initialized = False
 
 
-def initialize_rag():
-    """Lazy loader for RAG components - only initializes if API keys are present"""
-    global llm_structured, vectorstore, rag_initialized
+def initialize_llm():
+    """Lazy loader for LLM - only initializes if API key is present"""
+    global llm_structured, llm_initialized
     
-    if rag_initialized:
+    if llm_initialized:
         return
     
-    rag_initialized = True
+    llm_initialized = True
     
     openai_key = os.environ.get("OPENAI_API_KEY")
-    pinecone_key = os.environ.get("PINECONE_API_KEY")
     
     if not openai_key:
         logger.info("OPENAI_API_KEY not configured - using fallback diagnostics")
         return
     
-    try:
-        from langchain_openai import ChatOpenAI, OpenAIEmbeddings
-        from langchain_pinecone import PineconeVectorStore
-        
+    try:        
         llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
         llm_structured = llm.with_structured_output(DiagnosisResponse)
         logger.info("OpenAI LLM initialized successfully")
-        
-        if pinecone_key:
-            try:
-                index_name = os.environ.get("PINECONE_INDEX", "ev-maintenance-rag")
-                embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
-                vectorstore = PineconeVectorStore(
-                    index_name=index_name,
-                    embedding=embeddings
-                )
-                logger.info(f"Pinecone vectorstore initialized: {index_name}")
-            except Exception as e:
-                logger.warning(f"Pinecone initialization failed (optional): {e}")
-                vectorstore = None
-        else:
-            logger.info("PINECONE_API_KEY not configured - RAG disabled, using direct LLM")
             
     except Exception as e:
         logger.error(f"LLM initialization failed: {e}")
@@ -229,8 +210,7 @@ def get_diagnosis(vin, symptom, db=None, VinCache=None, provided_vehicle_info=No
                   session_id="default", ChatHistory=None):
     """
     Generate a diagnostic checklist based on VIN and symptom.
-    Uses AI (OpenAI + optional Pinecone RAG) when available, 
-    falls back to generic response otherwise.
+    Uses AI (OpenAI) when available, falls back to generic response otherwise.
     
     Args:
         vin: Vehicle Identification Number
@@ -241,7 +221,7 @@ def get_diagnosis(vin, symptom, db=None, VinCache=None, provided_vehicle_info=No
         session_id: Browser session ID for chat history
         ChatHistory: ChatHistory model for conversation persistence
     """
-    initialize_rag()
+    initialize_llm()
     
     vehicle_info = provided_vehicle_info
     vehicle_description = "Electric Vehicle"
@@ -264,27 +244,11 @@ def get_diagnosis(vin, symptom, db=None, VinCache=None, provided_vehicle_info=No
                         f"{msg.role}: {msg.message}" for msg in chat_messages
                     ])
             
-            context_str = ""
-            if vectorstore:
-                try:
-                    retriever = vectorstore.as_retriever(
-                        search_type="mmr",
-                        search_kwargs={"k": 4, "lambda_mult": 0.5}
-                    )
-                    docs = retriever.invoke(f"{vehicle_description} {symptom}")
-                    context_str = "\n\n".join([d.page_content for d in docs])
-                    logger.info(f"Retrieved {len(docs)} documents from Pinecone")
-                except Exception as e:
-                    logger.warning(f"Pinecone retrieval failed: {e}")
-                    context_str = ""
-            
             system_prompt = """You are an expert EV Diagnostic Technician.
 Create a diagnostic checklist for: {vehicle}.
 
 CONVERSATION HISTORY:
 {history_summary}
-
-{context_section}
 
 RULES:
 1. SAFETY: If High Voltage is involved, Step 1 MUST be safety isolation.
@@ -292,10 +256,6 @@ RULES:
 3. IMAGES: Use 'battery_diagram.svg' for battery/HV issues, 'fuse_diagram.svg' for wiring/fuse issues, or null for other steps.
 4. Be specific to the vehicle and symptom described.
 """
-            
-            context_section = ""
-            if context_str:
-                context_section = f"REFERENCE DOCUMENTATION:\n{context_str}"
             
             prompt = ChatPromptTemplate.from_messages([
                 ("system", system_prompt),
@@ -307,7 +267,6 @@ RULES:
             response = chain.invoke({
                 "vehicle": vehicle_description,
                 "history_summary": history_summary,
-                "context_section": context_section,
                 "symptom": symptom
             })
             

@@ -1,0 +1,80 @@
+Step 4: The AI Core (services/ai_service.py)
+This replaces your initialize_llm and get_diagnosis. It focuses purely on Generating Intelligence, delegating data fetching to the other services.
+
+Python
+
+import os
+import logging
+from langchain_openai import ChatOpenAI
+from langchain_core.prompts import ChatPromptTemplate
+from schemas import DiagnosisResponse
+
+logger = logging.getLogger(__name__)
+
+class AIService:
+    def __init__(self):
+        self.llm = None
+        self._initialize()
+
+    def _initialize(self):
+        key = os.environ.get("OPENAI_API_KEY")
+        if key:
+            try:
+                # Use gpt-4o-mini as optimized previously
+                base_llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+                self.llm = base_llm.with_structured_output(DiagnosisResponse)
+                logger.info("AI Service Initialized")
+            except Exception as e:
+                logger.error(f"AI Init Failed: {e}")
+
+    def _get_fallback(self, vehicle_desc, symptom):
+        """Internal fallback strategy"""
+        return {
+            "title": f"General Diagnostic Procedure - {vehicle_desc}",
+            "steps": [
+                {"order": 1, "action": "Safety Isolation", "detail": "Disconnect 12V. Verify HV lockout.", "image_ref": "battery_diagram.svg"},
+                {"order": 2, "action": "Scan DTCs", "detail": "Check for current/stored codes.", "image_ref": None},
+                {"order": 3, "action": "Visual Check", "detail": f"Inspect area related to {symptom}.", "image_ref": "fuse_diagram.svg"}
+            ]
+        }
+
+    def diagnose(self, vehicle_desc: str, symptom: str, history_str: str) -> dict:
+        """
+        Pure logic: Inputs -> LLM -> Structured Dict.
+        Does NOT touch the database.
+        """
+        # 1. Immediate Fallback if LLM is down
+        if not self.llm:
+            return self._get_fallback(vehicle_desc, symptom)
+
+        try:
+            # 2. Construct Prompt
+            system_text = """You are an expert EV Diagnostic Technician.
+            Create a diagnostic checklist for: {vehicle}.
+            
+            HISTORY: {history}
+            
+            RULES:
+            1. SAFETY: Step 1 MUST be safety isolation if HV involved.
+            2. STEPS: 3-5 actionable steps.
+            3. IMAGES: 'battery_diagram.svg', 'fuse_diagram.svg' or null.
+            """
+            
+            prompt = ChatPromptTemplate.from_messages([
+                ("system", system_text),
+                ("human", "Symptom: {symptom}"),
+            ])
+
+            # 3. Execute Chain
+            chain = prompt | self.llm
+            result = chain.invoke({
+                "vehicle": vehicle_desc,
+                "history": history_str,
+                "symptom": symptom
+            })
+
+            return result.model_dump()
+
+        except Exception as e:
+            logger.error(f"Diagnosis generation failed: {e}")
+            return self._get_fallback(vehicle_desc, symptom)

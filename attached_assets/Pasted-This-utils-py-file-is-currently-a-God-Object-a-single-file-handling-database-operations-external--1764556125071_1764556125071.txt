@@ -1,0 +1,141 @@
+This utils.py file is currently a "God Object"—a single file handling database operations, external API calls, AI logic, and Pydantic definitions. This violates the Single Responsibility Principle, making it brittle, hard to test, and difficult to scale.
+
+Refactoring this into a Service Layer Architecture is essential to decouple these concerns.
+
+The Refactoring Plan
+We will split this single file into four distinct, focused modules. This structure ensures that if you change your AI provider, you don't break your database logic, and vice versa.
+
+schemas.py: A home for your data contracts (Pydantic models).
+
+services/vehicle_service.py: Encapsulates NHTSA API and VIN caching logic.
+
+services/chat_service.py: Handles database interactions for chat history.
+
+services/ai_service.py: The ServiceAI class we discussed, managing the LLM and Fallback logic.
+
+Step 1: Data Contracts (schemas.py)
+First, extract the Pydantic models. These are shared across services, so they need their own home to avoid circular imports.
+
+Python
+
+from typing import List, Optional, Literal
+from pydantic import BaseModel, Field
+
+# Define allowed images centrally
+ValidImage = Literal["battery_diagram.svg", "fuse_diagram.svg", None]
+
+class DiagnosticStep(BaseModel):
+    order: int = Field(description="The sequential step number")
+    action: str = Field(description="Action title (e.g., 'Check Voltage')")
+    detail: str = Field(description="Precise technical instruction")
+    image_ref: Optional[ValidImage] = Field(
+        description="Select 'battery_diagram.svg' for HV/Battery issues, 'fuse_diagram.svg' for wiring, else null",
+        default=None
+    )
+
+class DiagnosisResponse(BaseModel):
+    title: str = Field(description="A professional title for the diagnosis")
+    steps: List[DiagnosticStep]
+Step 2: Vehicle Logic (services/vehicle_service.py)
+This service handles the "dirty work" of deciding whether to check the local cache or call the external API.
+
+Python
+
+import logging
+import requests
+# Import your DB models here (e.g. from models import VinCache)
+
+logger = logging.getLogger(__name__)
+
+class VehicleService:
+    def __init__(self, db, vin_cache_model):
+        self.db = db
+        self.VinCache = vin_cache_model
+
+    def _fetch_nhtsa(self, vin: str):
+        """Private method: strictly handles the external API call"""
+        base_url = "https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues"
+        try:
+            response = requests.get(f"{base_url}/{vin}", params={'format': 'json'}, timeout=10)
+            response.raise_for_status()
+            results = response.json().get('Results', [])
+            if not results:
+                return None
+            
+            data = results[0]
+            if not data.get('Make'): return None
+
+            return {
+                'vin': vin,
+                'year': data.get('ModelYear'),
+                'make': data.get('Make'),
+                'model': data.get('Model'),
+                'manufacturer': data.get('Manufacturer'),
+                'vehicle_type': data.get('VehicleType'),
+            }
+        except Exception as e:
+            logger.warning(f"NHTSA API failed: {e}")
+            return None
+
+    def lookup_vin(self, vin: str):
+        """Orchestrator: Checks DB first, then API"""
+        if not vin or len(vin) != 17: return None
+        vin = vin.upper()
+
+        # 1. Check Cache
+        cached = self.VinCache.query.get(vin)
+        if cached:
+            return cached.to_dict()
+
+        # 2. Check API
+        data = self._fetch_nhtsa(vin)
+        if data:
+            # 3. Save to Cache
+            try:
+                new_entry = self.VinCache(**data)
+                self.db.session.add(new_entry)
+                self.db.session.commit()
+            except Exception as e:
+                self.db.session.rollback()
+                logger.error(f"Failed to cache VIN: {e}")
+        
+        return data
+Step 3: Chat Persistence (services/chat_service.py)
+This service isolates your database queries. If you ever switch from SQL to Redis for chat history, you only have to change this file.
+
+Python
+
+import logging
+from sqlalchemy import desc
+
+logger = logging.getLogger(__name__)
+
+class ChatService:
+    def __init__(self, db, chat_history_model):
+        self.db = db
+        self.ChatHistory = chat_history_model
+
+    def get_recent_history(self, session_id: str, limit=4):
+        try:
+            msgs = self.ChatHistory.query.filter_by(session_id=session_id)\
+                .order_by(desc(self.ChatHistory.created_at))\
+                .limit(limit).all()
+            return list(reversed(msgs))
+        except Exception as e:
+            logger.error(f"DB Read Error: {e}")
+            return []
+
+    def get_history_as_text(self, session_id: str) -> str:
+        """Helper to format history for the LLM prompt"""
+        msgs = self.get_recent_history(session_id)
+        if not msgs: return "No previous history."
+        return "\n".join([f"{m.role}: {m.message}" for m in msgs])
+
+    def save_interaction(self, session_id: str, user_text: str, ai_text: str):
+        try:
+            self.db.session.add(self.ChatHistory(session_id=session_id, role="user", message=user_text))
+            self.db.session.add(self.ChatHistory(session_id=session_id, role="assistant", message=ai_text))
+            self.db.session.commit()
+        except Exception as e:
+            self.db.session.rollback()
+            logger.error(f"DB Write Error: {e}")

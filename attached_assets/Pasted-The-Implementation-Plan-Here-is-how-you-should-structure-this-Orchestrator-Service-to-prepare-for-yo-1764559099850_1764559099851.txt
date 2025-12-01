@@ -1,0 +1,56 @@
+The Implementation Plan
+Here is how you should structure this Orchestrator Service to prepare for your multi-agent future.
+
+1. services/orchestrator.py
+This class takes the "Atomic Services" (Vehicle, Chat, AI) as dependencies.
+
+Python
+
+import logging
+from typing import Dict, Any
+
+logger = logging.getLogger(__name__)
+
+class DiagnosisOrchestrator:
+    def __init__(self, vehicle_service, chat_service, ai_service):
+        self.vehicle_service = vehicle_service
+        self.chat_service = chat_service
+        self.ai_service = ai_service
+
+    def run_workflow(self, vin: str, symptom: str, session_id: str) -> Dict[str, Any]:
+        """
+        Executes the business logic flow. 
+        In the future, this is where your LangGraph or State Machine will live.
+        """
+        
+        # 1. Gather Context (The "Context Gathering" Agent)
+        vehicle_data = self.vehicle_service.lookup_vin(vin)
+        
+        # Safe string formatting for the AI
+        veh_desc = "Electric Vehicle"
+        if vehicle_data:
+            veh_desc = f"{vehicle_data.get('year', '')} {vehicle_data.get('make', '')} {vehicle_data.get('model', '')}".strip()
+
+        # 2. Retrieve Memory (The "Memory" Agent)
+        history_text = self.chat_service.get_history_as_text(session_id)
+
+        # 3. Generate Intelligence (The "Reasoning" Agent)
+        # In the future, this step could branch: 
+        # "If simple -> use gpt-4o-mini"
+        # "If complex -> use gpt-4-turbo + web search tool"
+        diagnosis_result = self.ai_service.diagnose(
+            vehicle_desc=veh_desc, 
+            symptom=symptom, 
+            history_str=history_text
+        )
+
+        # 4. Persist State (Side Effects)
+        ai_response_summary = f"Diagnosis: {diagnosis_result.get('title')}"
+        self.chat_service.save_interaction(session_id, symptom, ai_response_summary)
+
+        # 5. Format Response
+        return {
+            "vehicle_info": vehicle_data,
+            "diagnosis": diagnosis_result,
+            "session_id": session_id
+        }

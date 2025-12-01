@@ -5,9 +5,24 @@ logger = logging.getLogger(__name__)
 
 
 class VehicleService:
-    def __init__(self, db, vin_cache_model):
+    """
+    Handles all vehicle-related operations:
+    - VIN decoding via NHTSA API with caching
+    - Saved vehicle retrieval from database
+    """
+    
+    def __init__(self, db, vin_cache_model, vehicle_model=None):
+        """
+        Initialize with database and model dependencies.
+        
+        Args:
+            db: SQLAlchemy database instance
+            vin_cache_model: VinCache model class for VIN caching
+            vehicle_model: Vehicle model class for saved vehicles (optional)
+        """
         self.db = db
         self.VinCache = vin_cache_model
+        self.Vehicle = vehicle_model
 
     def _fetch_nhtsa(self, vin: str):
         """Private method: strictly handles the external API call"""
@@ -36,7 +51,15 @@ class VehicleService:
             return None
 
     def lookup_vin(self, vin: str):
-        """Orchestrator: Checks DB cache first, then API"""
+        """
+        Look up vehicle info by VIN. Checks cache first, then NHTSA API.
+        
+        Args:
+            vin: 17-character Vehicle Identification Number
+            
+        Returns:
+            Dict with vehicle info or None if invalid/not found
+        """
         if not vin or len(vin) != 17:
             return None
         vin = vin.upper()
@@ -66,3 +89,36 @@ class VehicleService:
                 logger.error(f"Failed to cache VIN: {e}")
         
         return data
+
+    def get_saved_vehicle(self, vehicle_id: str, user_id: str):
+        """
+        Retrieve a saved vehicle by its ID, scoped to a specific user.
+        
+        Args:
+            vehicle_id: UUID of the saved vehicle
+            user_id: UUID of the user (for ownership verification)
+            
+        Returns:
+            Dict with vehicle info or None if not found/unauthorized
+        """
+        if not self.Vehicle:
+            logger.warning("Vehicle model not configured for get_saved_vehicle")
+            return None
+            
+        if not vehicle_id or not user_id:
+            return None
+            
+        try:
+            vehicle = self.Vehicle.query.filter_by(id=vehicle_id, user_id=user_id).first()
+            if vehicle:
+                return {
+                    'vin': vehicle.vin,
+                    'year': vehicle.year,
+                    'make': vehicle.make,
+                    'model': vehicle.model,
+                }
+            logger.warning(f"Vehicle {vehicle_id} not found or unauthorized for user {user_id}")
+            return None
+        except Exception as e:
+            logger.error(f"Failed to get saved vehicle {vehicle_id}: {e}")
+            return None

@@ -2,7 +2,11 @@ import os
 
 from flask import Flask, render_template, request, jsonify, send_from_directory
 from models import db, User, Session, UpgradeIntent, VinCache, Vehicle, ChatHistory
-from utils import get_diagnosis
+
+from services.ai_service import AIService
+from services.vehicle_service import VehicleService
+from services.chat_service import ChatService
+from services.orchestrator import DiagnosisOrchestrator
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "a secret key"
@@ -16,7 +20,16 @@ db.init_app(app)
 with app.app_context():
     db.create_all()
 
+ai_service = AIService()
+
 FREE_USAGE_LIMIT = 5
+
+
+def get_orchestrator():
+    """Factory to create orchestrator with current request context."""
+    vehicle_service = VehicleService(db, VinCache, Vehicle)
+    chat_service = ChatService(db, ChatHistory)
+    return DiagnosisOrchestrator(vehicle_service, chat_service, ai_service)
 
 
 @app.route('/')
@@ -132,29 +145,18 @@ def diagnose():
     if user.usage_count >= FREE_USAGE_LIMIT and not user.is_premium:
         return jsonify({'error': 'Free usage limit reached. Please upgrade to premium.'}), 402
     
-    user.usage_count += 1
-    
-    vehicle_info = None
     session_vin = vin
+    saved_vehicle = None
     
     if vehicle_id:
         saved_vehicle = Vehicle.query.filter_by(id=vehicle_id, user_id=user_id).first()
-        if saved_vehicle:
-            vehicle_info = {
-                'vin': saved_vehicle.vin,
-                'year': saved_vehicle.year,
-                'make': saved_vehicle.make,
-                'model': saved_vehicle.model
-            }
-            session_vin = saved_vehicle.vin
+        if not saved_vehicle:
+            return jsonify({'error': 'Vehicle not found or unauthorized'}), 404
+        session_vin = saved_vehicle.vin
     elif manual_vehicle:
-        vehicle_info = {
-            'vin': manual_vehicle.get('vin'),
-            'year': manual_vehicle.get('year'),
-            'make': manual_vehicle.get('make'),
-            'model': manual_vehicle.get('model')
-        }
         session_vin = manual_vehicle.get('vin')
+    
+    user.usage_count += 1
     
     session = Session(
         user_id=user.id,
@@ -164,19 +166,21 @@ def diagnose():
     db.session.add(session)
     db.session.commit()
     
-    if vehicle_info:
-        diagnosis = get_diagnosis(
-            session_vin, symptom, db, VinCache, vehicle_info,
-            session_id=browser_session_id, ChatHistory=ChatHistory
-        )
+    orchestrator = get_orchestrator()
+    
+    if vehicle_id:
+        result = orchestrator.run_with_saved_vehicle(vehicle_id, str(user_id), symptom, browser_session_id)
+    elif manual_vehicle:
+        result = orchestrator.run_with_manual_entry(manual_vehicle, symptom, browser_session_id)
     else:
-        diagnosis = get_diagnosis(
-            vin, symptom, db, VinCache,
-            session_id=browser_session_id, ChatHistory=ChatHistory
-        )
+        result = orchestrator.run_with_vin(vin, symptom, browser_session_id)
     
     return jsonify({
-        'diagnosis': diagnosis,
+        'diagnosis': {
+            'title': result.get('title'),
+            'vehicle_info': result.get('vehicle_info'),
+            'steps': result.get('steps', [])
+        },
         'usage_count': user.usage_count,
         'remaining': max(0, FREE_USAGE_LIMIT - user.usage_count)
     })

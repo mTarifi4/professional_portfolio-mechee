@@ -4,6 +4,7 @@ from langchain_openai import ChatOpenAI
 
 from schemas import DiagnosisResponse
 from services.vehicle_service import VehicleService
+from services.chat_service import ChatService
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -36,45 +37,6 @@ def initialize_llm():
     except Exception as e:
         logger.error(f"LLM initialization failed: {e}")
         llm_structured = None
-
-
-def get_chat_history(session_id, db, ChatHistory, limit=4):
-    """Retrieve recent chat history from PostgreSQL for a session"""
-    try:
-        messages = ChatHistory.query.filter_by(session_id=session_id)\
-            .order_by(ChatHistory.created_at.desc())\
-            .limit(limit)\
-            .all()
-        messages = list(reversed(messages))
-        return messages
-    except Exception as e:
-        logger.warning(f"Failed to retrieve chat history: {e}")
-        return []
-
-
-def save_chat_message(session_id, role, message, db, ChatHistory):
-    """Save a chat message to PostgreSQL"""
-    try:
-        chat_entry = ChatHistory(
-            session_id=session_id,
-            role=role,
-            message=message
-        )
-        db.session.add(chat_entry)
-        db.session.commit()
-    except Exception as e:
-        db.session.rollback()
-        logger.warning(f"Failed to save chat message: {e}")
-
-
-def clear_session_history(session_id, db, ChatHistory):
-    """Clear chat history for a session (called on new browser session)"""
-    try:
-        ChatHistory.query.filter_by(session_id=session_id).delete()
-        db.session.commit()
-    except Exception as e:
-        db.session.rollback()
-        logger.warning(f"Failed to clear session history: {e}")
 
 
 def get_fallback_diagnosis(vehicle_description):
@@ -139,17 +101,17 @@ def get_diagnosis(vin, symptom, db=None, VinCache=None, provided_vehicle_info=No
     if vehicle_info and vehicle_info.get('make'):
         vehicle_description = f"{vehicle_info.get('year', '')} {vehicle_info.get('make', '')} {vehicle_info.get('model', '')}".strip()
     
+    chat_service = None
+    if db and ChatHistory:
+        chat_service = ChatService(db, ChatHistory)
+    
     if llm_structured and symptom:
         try:
             from langchain_core.prompts import ChatPromptTemplate
             
             history_summary = "No previous history."
-            if db and ChatHistory and session_id:
-                chat_messages = get_chat_history(session_id, db, ChatHistory)
-                if chat_messages:
-                    history_summary = "\n".join([
-                        f"{msg.role}: {msg.message}" for msg in chat_messages
-                    ])
+            if chat_service:
+                history_summary = chat_service.get_history_as_text(session_id)
             
             system_prompt = """You are an expert EV Diagnostic Technician.
 Create a diagnostic checklist for: {vehicle}.
@@ -177,9 +139,8 @@ RULES:
                 "symptom": symptom
             })
             
-            if db and ChatHistory and session_id:
-                save_chat_message(session_id, "user", symptom, db, ChatHistory)
-                save_chat_message(session_id, "assistant", f"Diagnosis: {response.title}", db, ChatHistory)
+            if chat_service:
+                chat_service.save_interaction(session_id, symptom, f"Diagnosis: {response.title}")
             
             return {
                 "title": response.title,
@@ -192,4 +153,8 @@ RULES:
     
     fallback = get_fallback_diagnosis(vehicle_description)
     fallback["vehicle_info"] = vehicle_info
+    
+    if chat_service and symptom:
+        chat_service.save_interaction(session_id, symptom, "Fallback diagnosis provided")
+    
     return fallback

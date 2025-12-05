@@ -4,7 +4,7 @@ from typing import Dict, Any
 
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
-from schemas import DiagnosisResponse
+from schemas import DiagnosisResponse, RouterDecision
 
 logger = logging.getLogger(__name__)
 
@@ -12,11 +12,11 @@ logger = logging.getLogger(__name__)
 class AIService:
     """
     Pure AI logic for generating diagnostic checklists.
-    No database calls - focuses solely on LLM interaction.
     """
     
     def __init__(self):
         self.llm_structured = None
+        self.llm_router = None
         self._initialize()
 
     def _initialize(self):
@@ -29,11 +29,45 @@ class AIService:
 
         try:
             base_llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+            # 1. The Generator LLM is used to generate structured output.
             self.llm_structured = base_llm.with_structured_output(DiagnosisResponse)
+            # 2. The Router LLM is used to decide if the symptom matches a known case.
+            self.llm_router = base_llm.with_structured_output(RouterDecision)
+            
             logger.info("AIService initialized successfully.")
         except Exception as e:
             logger.error(f"AIService initialization failed: {e}")
 
+    def route_symptom(self, vehicle_desc: str, symptom: str) -> str:
+        """
+        Determine if the symptom matches a known case.
+        """
+        if not self.llm_router:
+            return "none"
+        
+        system_prompt = """You are a Triage Agent for Tesla Model Y diagnostics.
+        Analyze the user's symptom and check if it matches one of these known issues:
+
+        1. 'black_screen_restart': Screen is black, frozen, or unresponsive. Needs reboot.
+        2. 'charge_port_latch': Charging cable is stuck, won't unlock, or port won't open.
+
+        If the symptom clearly matches, return the specific ID.
+        If it is vague, ambiguous, or unrelated, return 'none'.
+        """
+        try:
+            prompt = ChatPromptTemplate.from_messages([
+                ("system", system_prompt),
+                ("human", f"Vehicle: {vehicle_desc}\nSymptom: {symptom}")
+            ])
+            chain = prompt | self.llm_router
+            result = chain.invoke({"vehicle": vehicle_desc, "symptom": symptom})
+            return result.case_id
+        
+        except Exception as e:
+            logger.error(f"AI Routing Error: {e}")
+            return "none"
+
+            
     def _get_fallback_diagnosis(self, vehicle_desc: str, symptom: str) -> Dict[str, Any]:
         """Fast fallback when AI is unavailable."""
         return {

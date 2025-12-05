@@ -1,6 +1,6 @@
 import os
 import logging
-from typing import Dict, Any
+from typing import Dict, Any, cast
 
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
@@ -60,7 +60,7 @@ class AIService:
                 ("human", f"Vehicle: {vehicle_desc}\nSymptom: {symptom}")
             ])
             chain = prompt | self.llm_router
-            result = chain.invoke({"vehicle": vehicle_desc, "symptom": symptom})
+            result = cast(RouterDecision, chain.invoke({"vehicle": vehicle_desc, "symptom": symptom}))
             return result.case_id
         
         except Exception as e:
@@ -131,11 +131,11 @@ INSTRUCTIONS:
 
             chain = prompt | self.llm_structured
 
-            result: DiagnosisResponse = chain.invoke({
+            result = cast(DiagnosisResponse, chain.invoke({
                 "vehicle": vehicle_desc,
                 "history": history_str,
                 "symptom": symptom
-            })
+            }))
 
             return {
                 "title": result.title,

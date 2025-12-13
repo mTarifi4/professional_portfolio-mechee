@@ -4,6 +4,7 @@ from typing import Dict, Any, cast
 
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_community.tools import DuckDuckGoSearchRun
 from schemas import DiagnosisResponse, RouterDecision
 
 logger = logging.getLogger(__name__)
@@ -17,6 +18,8 @@ class AIService:
     def __init__(self):
         self.llm_structured = None
         self.llm_router = None
+        self.llm_researcher = None
+        self.search_tool = DuckDuckGoSearchRun()
         self._initialize()
 
     def _initialize(self):
@@ -28,11 +31,18 @@ class AIService:
             return
 
         try:
-            base_llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
-            # 1. The Generator LLM is used to generate structured output.
+            # 1. Base LLM
+            base_llm = ChatOpenAI(model="gpt-4o", temperature=0)
+
+            # 2. Structured Generator (Kept strict)
             self.llm_structured = base_llm.with_structured_output(DiagnosisResponse)
-            # 2. The Router LLM is used to decide if the symptom matches a known case.
+
+            # 3. Router (Kept strict)
             self.llm_router = base_llm.with_structured_output(RouterDecision)
+
+            # 4. Researcher (Allowed to use tools freely) <--- NEW
+            # We bind the tool to this instance so it knows it exists
+            self.llm_researcher = base_llm.bind_tools([self.search_tool])
             
             logger.info("AIService initialized successfully.")
         except Exception as e:
@@ -109,6 +119,10 @@ class AIService:
         if not self.llm_structured:
             return self._get_fallback_diagnosis(vehicle_desc, symptom)
 
+        logger.info(f"Researching symptom: {symptom}")
+        research_context = self._research_symptom(vehicle_desc, symptom)
+
+
         try:
             system_prompt = """You are an expert EV Diagnostic Technician.
 Create a diagnostic checklist for: {vehicle}.
@@ -116,12 +130,14 @@ Create a diagnostic checklist for: {vehicle}.
 CONVERSATION HISTORY:
 {history}
 
+RESEARCH CONTEXT (use if relevant):
+{research_context}
+
 INSTRUCTIONS:
-1. Rely on your general knowledge of this vehicle model to suggest specific steps.
+1. Use the research context above to inform your diagnostic steps when applicable.
 2. SAFETY: If High Voltage is likely involved, Step 1 MUST be safety isolation.
 3. STEPS: Generate 3-5 logical, actionable steps.
-4. IMAGES: Use 'battery_diagram.svg' (HV/Battery), 'fuse_diagram.svg' (Wiring), or null.
-5. Be specific to the vehicle and symptom described.
+4. Be specific to the vehicle and symptom described.
 """
 
             prompt = ChatPromptTemplate.from_messages([
@@ -134,7 +150,8 @@ INSTRUCTIONS:
             result = cast(DiagnosisResponse, chain.invoke({
                 "vehicle": vehicle_desc,
                 "history": history_str,
-                "symptom": symptom
+                "symptom": symptom,
+                "research_context": research_context
             }))
 
             return {
@@ -145,3 +162,34 @@ INSTRUCTIONS:
         except Exception as e:
             logger.error(f"AI Diagnosis Error: {e}")
             return self._get_fallback_diagnosis(vehicle_desc, symptom)
+
+
+    def _research_symptom(self, vehicle_desc: str, symptom: str) -> str:
+        """
+        NEW: Uses the tool-bound LLM to find live info.
+        """
+        if not self.llm_researcher:
+            return "No external research available."
+
+        research_prompt = ChatPromptTemplate.from_messages([
+            ("system", "You are a technical researcher. Search for specific technical service bulletins (TSBs), manuals, recalls, or common forum fixes for this vehicle issue."),
+            ("human", f"Vehicle: {vehicle_desc}\nIssue: {symptom}")
+        ])
+
+        # We invoke the researcher. Note: In a real agent loop, this would need
+        # an AgentExecutor to actually *execute* the tool call and feed it back.
+        # For simplicity in this snippet, we assume a direct query or use a 
+        # simple invoke if you are using a model that handles the search internally 
+        # or use LangGraph for the execution loop. 
+
+        # SIMPLIFIED approach for immediate use (Single Shot):
+        # We just run the search tool directly to get context string
+        try:
+             # Direct tool use is often faster for simple context injection
+            query = f"{vehicle_desc} {symptom} common problems diagnostic steps"
+            search_results = self.search_tool.invoke(query)
+            return search_results
+        except Exception as e:
+            logger.warning(f"Research failed: {e}")
+            return "Search unavailable."
+

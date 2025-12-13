@@ -1,4 +1,5 @@
 # services/static_cases.py
+import os
 
 TESLA_MODEL_Y_CASES = {
   "gearbox_fluid_rear_drive_unit_3du_drain_and_refill": {
@@ -349,5 +350,139 @@ TESLA_MODEL_Y_CASES = {
     ]
   }
 }
+
+def _check_image_exists(image_ref):
+    """Check if image exists in static/images folder."""
+    if not image_ref:
+        return False
+    image_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 
+                              'static', 'images', image_ref)
+    return os.path.exists(image_path)
+
+
+def _resolve_image(step):
+    """Return the best available image source for a step."""
+    image_ref = step.get('image_ref')
+    image_link = step.get('image_link')
+    
+    if image_ref and _check_image_exists(image_ref):
+        return image_ref
+    elif image_link:
+        return image_link
+    return None
+
+
+def _expand_reference(reference_id, visited=None):
+    """
+    Expand a reference case into its flattened steps.
+    Uses visited set to prevent infinite recursion.
+    """
+    if visited is None:
+        visited = set()
+    
+    if reference_id in visited:
+        return []
+    
+    visited.add(reference_id)
+    
+    ref_case = TESLA_MODEL_Y_CASES.get(reference_id)
+    if not ref_case:
+        return []
+    
+    return _flatten_case_steps(ref_case, visited)
+
+
+def _flatten_case_steps(case_data, visited=None):
+    """
+    Flatten a case's sections into a single list of steps.
+    Expands reference steps inline and resolves images.
+    Returns a list of new step dicts (never mutates originals).
+    """
+    if visited is None:
+        visited = set()
+    
+    flattened_steps = []
+    
+    for section in case_data.get('sections', []):
+        section_title = section.get('title', '')
+        
+        if section_title:
+            flattened_steps.append({
+                "action": f"--- {section_title} ---",
+                "detail": f"Section: {section_title}",
+                "image_ref": None,
+                "notes": [],
+                "is_section_header": True
+            })
+        
+        for step in section.get('steps', []):
+            step_type = step.get('type', 'standard')
+            
+            if step_type == 'reference':
+                reference_id = step.get('reference_id')
+                if reference_id and reference_id not in visited:
+                    ref_steps = _expand_reference(reference_id, visited.copy())
+                    if ref_steps:
+                        flattened_steps.append({
+                            "action": step.get('action', ''),
+                            "detail": f"[Sub-procedure: {step.get('action', '')}]",
+                            "image_ref": None,
+                            "notes": [],
+                            "is_reference_header": True
+                        })
+                        for ref_step in ref_steps:
+                            flattened_steps.append({
+                                "action": ref_step.get('action', ''),
+                                "detail": ref_step.get('detail', ''),
+                                "image_ref": ref_step.get('image_ref'),
+                                "notes": ref_step.get('notes', [])
+                            })
+                    else:
+                        flattened_steps.append({
+                            "action": step.get('action', ''),
+                            "detail": step.get('detail', ''),
+                            "image_ref": _resolve_image(step),
+                            "notes": step.get('notes', [])
+                        })
+                else:
+                    flattened_steps.append({
+                        "action": step.get('action', ''),
+                        "detail": step.get('detail', ''),
+                        "image_ref": _resolve_image(step),
+                        "notes": step.get('notes', [])
+                    })
+            else:
+                flattened_steps.append({
+                    "action": step.get('action', ''),
+                    "detail": step.get('detail', ''),
+                    "image_ref": _resolve_image(step),
+                    "notes": step.get('notes', [])
+                })
+    
+    for i, step in enumerate(flattened_steps, 1):
+        step['order'] = i
+    
+    return flattened_steps
+
+
 def get_static_case(case_id):
-    return TESLA_MODEL_Y_CASES.get(case_id)
+    """
+    Get a static case by ID with flattened steps and expanded references.
+    """
+    case_data = TESLA_MODEL_Y_CASES.get(case_id)
+    if not case_data:
+        return None
+    
+    flattened_steps = _flatten_case_steps(case_data)
+    
+    return {
+        "title": case_data.get('title', ''),
+        "steps": flattened_steps,
+        "global_warnings_notes": case_data.get('global_warnings_notes', []),
+        "url": case_data.get('url', '')
+    }
+
+
+def get_all_case_ids():
+    """Return all available case IDs for the router."""
+    return list(TESLA_MODEL_Y_CASES.keys())

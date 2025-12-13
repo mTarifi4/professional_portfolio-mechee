@@ -11,9 +11,7 @@ logger = logging.getLogger(__name__)
 
 
 class AIService:
-    """
-    Pure AI logic for generating diagnostic checklists.
-    """
+    """Pure AI logic for generating diagnostic checklists."""
 
     def __init__(self):
         self.llm_structured = None
@@ -27,8 +25,7 @@ class AIService:
         openai_key = os.environ.get("OPENAI_API_KEY")
 
         if not openai_key:
-            logger.warning(
-                "OPENAI_API_KEY missing. AI Service disabled, using fallback.")
+            logger.warning("OPENAI_API_KEY missing. AI Service disabled, using fallback.")
             return
 
         try:
@@ -41,9 +38,7 @@ class AIService:
             logger.error(f"AIService initialization failed: {e}")
 
     def route_symptom(self, vehicle_desc: str, symptom: str) -> str:
-        """
-        Determine if the symptom matches a known case.
-        """
+        """Determine if the symptom matches a known case."""
         if not self.llm_router:
             return "none"
 
@@ -62,45 +57,43 @@ class AIService:
                 ("human", f"Vehicle: {vehicle_desc}\nSymptom: {symptom}")
             ])
             chain = prompt | self.llm_router
-            result = cast(
-                RouterDecision,
-                chain.invoke({
-                    "vehicle": vehicle_desc,
-                    "symptom": symptom
-                }))
+            result = cast(RouterDecision, chain.invoke({
+                "vehicle": vehicle_desc,
+                "symptom": symptom
+            }))
             return result.case_id
-
         except Exception as e:
             logger.error(f"AI Routing Error: {e}")
             return "none"
 
-    def _get_fallback_diagnosis(self, vehicle_desc: str,
-                                symptom: str) -> Dict[str, Any]:
+    def _get_fallback_diagnosis(self, vehicle_desc: str, symptom: str) -> Dict[str, Any]:
         """Fast fallback when AI is unavailable."""
         return {
             "title": f"General Diagnostic Procedure - {vehicle_desc}",
-            "steps": [{
-                "order": 1,
-                "action": "Safety Isolation",
-                "detail": "Disconnect 12V negative terminal. Verify HV system lockout.",
-                "image_ref": "battery_diagram.svg"
-            }, {
-                "order": 2,
-                "action": "Scan DTCs",
-                "detail": "Connect OBDII scanner to check for fault codes.",
-                "image_ref": None
-            }, {
-                "order": 3,
-                "action": "Visual Inspection",
-                "detail": f"Inspect area related to '{symptom}' for damage or loose connections.",
-                "image_ref": "fuse_diagram.svg"
-            }]
+            "steps": [
+                {
+                    "order": 1,
+                    "action": "Safety Isolation",
+                    "detail": "Disconnect 12V negative terminal. Verify HV system lockout.",
+                    "image_ref": "battery_diagram.svg"
+                },
+                {
+                    "order": 2,
+                    "action": "Scan DTCs",
+                    "detail": "Connect OBDII scanner to check for fault codes.",
+                    "image_ref": None
+                },
+                {
+                    "order": 3,
+                    "action": "Visual Inspection",
+                    "detail": f"Inspect area related to '{symptom}' for damage or loose connections.",
+                    "image_ref": "fuse_diagram.svg"
+                }
+            ]
         }
 
     def _research_symptom(self, vehicle_desc: str, symptom: str) -> str:
-        """
-        Uses the tool-bound LLM to decide on a search query and executes it.
-        """
+        """Uses the tool-bound LLM to decide on a search query and executes it."""
         if not self.llm_researcher:
             return "No external research available."
 
@@ -120,16 +113,12 @@ class AIService:
                 return f"Research Data found via web search:\n{search_results}"
 
             return "The researcher did not perform a search."
-
         except Exception as e:
             logger.warning(f"Research failed: {e}")
             return "Search unavailable due to error."
 
-    def diagnose(self, vehicle_desc: str, symptom: str,
-                 history_str: str) -> Dict[str, Any]:
-        """
-        Generate diagnosis using LLM with conversation history context.
-        """
+    def diagnose(self, vehicle_desc: str, symptom: str, history_str: str) -> Dict[str, Any]:
+        """Generate diagnosis using LLM with conversation history context."""
         if not self.llm_structured:
             return self._get_fallback_diagnosis(vehicle_desc, symptom)
 
@@ -171,7 +160,6 @@ INSTRUCTIONS:
                 "title": result.title,
                 "steps": [step.model_dump() for step in result.steps]
             }
-
         except Exception as e:
             logger.error(f"AI Diagnosis Error: {e}")
             return self._get_fallback_diagnosis(vehicle_desc, symptom)

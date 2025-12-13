@@ -16,10 +16,12 @@ A Flask web application that allows mechanics to input vehicle data (VIN, Sympto
 ├── models.py                        # Database models (User, Session, VinCache, Vehicle, ChatHistory)
 ├── schemas.py                       # Pydantic models for structured AI output
 ├── services/
-│   ├── ai_service.py                # Pure AI logic - LLM initialization, diagnosis generation, fallback
+│   ├── ai_service.py                # Pure AI logic - LLM initialization, diagnosis generation, router
 │   ├── vehicle_service.py           # VIN lookup (NHTSA API + caching), saved vehicle retrieval
 │   ├── chat_service.py              # Conversation history management
-│   └── orchestrator.py              # DiagnosisOrchestrator - coordinates all services
+│   ├── orchestrator.py              # DiagnosisOrchestrator - coordinates all services
+│   └── cases/
+│       └── tesla_y_cases.py         # Static Tesla Model Y service procedures
 ├── utils.py                         # Placeholder for future utility functions
 ├── templates/
 │   ├── base.html                    # Layout with Navbar and Tailwind CDN
@@ -224,6 +226,9 @@ Serve diagnostic images from static folder.
 The Flask server runs on port 5000 and is accessible via the webview.
 
 ## Recent Changes
+- December 13, 2025: Added Case Router pattern - Tesla Model Y static procedures now matched by AI router
+- December 13, 2025: Added tesla_y_cases.py with gearbox fluid drain/refill and 12V power disconnect procedures
+- December 13, 2025: Fixed RouterDecision schema to use correct case IDs for static case matching
 - December 1, 2025: Refactored to service-based architecture with DiagnosisOrchestrator
 - December 1, 2025: Added AIService (pure AI logic), updated VehicleService (user-scoped saved vehicles)
 - December 1, 2025: Fixed authorization bypass - state changes only after successful auth

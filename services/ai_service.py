@@ -14,7 +14,7 @@ class AIService:
     """
     Pure AI logic for generating diagnostic checklists.
     """
-    
+
     def __init__(self):
         self.llm_structured = None
         self.llm_router = None
@@ -31,39 +31,28 @@ class AIService:
             return
 
         try:
-            # 1. Base LLM
             base_llm = ChatOpenAI(model="gpt-4o", temperature=0)
-
-            # 2. Structured Generator (Kept strict)
             self.llm_structured = base_llm.with_structured_output(DiagnosisResponse)
-
-            # 3. Router (Kept strict)
             self.llm_router = base_llm.with_structured_output(RouterDecision)
-
-            # 4. Researcher (Allowed to use tools freely) <--- NEW
-            # We bind the tool to this instance so it knows it exists
             self.llm_researcher = base_llm.bind_tools([self.search_tool])
-            
             logger.info("AIService initialized successfully.")
         except Exception as e:
             logger.error(f"AIService initialization failed: {e}")
 
     def route_symptom(self, vehicle_desc: str, symptom: str) -> str:
-        """
-        Determine if the symptom matches a known case.
-        """
+        """Determine if the symptom matches a known case."""
         if not self.llm_router:
             return "none"
-        
+
         system_prompt = """You are a Triage Agent for Tesla Model Y diagnostics.
-        Analyze the user's symptom and check if it matches one of these known issues:
+Analyze the user's symptom and check if it matches one of these known issues:
 
-        1. 'black_screen_restart': Screen is black, frozen, or unresponsive. Needs reboot.
-        2. 'charge_port_latch': Charging cable is stuck, won't unlock, or port won't open.
+1. 'black_screen_restart': Screen is black, frozen, or unresponsive. Needs reboot.
+2. 'charge_port_latch': Charging cable is stuck, won't unlock, or port won't open.
 
-        If the symptom clearly matches, return the specific ID.
-        If it is vague, ambiguous, or unrelated, return 'none'.
-        """
+If the symptom clearly matches, return the specific ID.
+If it is vague, ambiguous, or unrelated, return 'none'.
+"""
         try:
             prompt = ChatPromptTemplate.from_messages([
                 ("system", system_prompt),
@@ -72,12 +61,10 @@ class AIService:
             chain = prompt | self.llm_router
             result = cast(RouterDecision, chain.invoke({"vehicle": vehicle_desc, "symptom": symptom}))
             return result.case_id
-        
         except Exception as e:
             logger.error(f"AI Routing Error: {e}")
             return "none"
 
-            
     def _get_fallback_diagnosis(self, vehicle_desc: str, symptom: str) -> Dict[str, Any]:
         """Fast fallback when AI is unavailable."""
         return {
@@ -104,15 +91,40 @@ class AIService:
             ]
         }
 
+    def _research_symptom(self, vehicle_desc: str, symptom: str) -> str:
+        """Uses the tool-bound LLM to decide on a search query and executes it."""
+        if not self.llm_researcher:
+            return "No external research available."
+
+        messages = [
+            ("system", "You are a technical researcher. You MUST use the search tool to find technical service bulletins (TSBs), specific forum solutions, or recall data for this issue."),
+            ("human", f"Vehicle: {vehicle_desc}\nIssue: {symptom}")
+        ]
+
+        try:
+            ai_msg = self.llm_researcher.invoke(messages)
+
+            if ai_msg.tool_calls:
+                tool_call = ai_msg.tool_calls[0]
+                tool_args = tool_call["args"]
+                logger.info(f"LLM generated search query: {tool_args}")
+                search_results = self.search_tool.invoke(tool_args)
+                return f"Research Data found via web search:\n{search_results}"
+
+            return "The researcher did not perform a search."
+        except Exception as e:
+            logger.warning(f"Research failed: {e}")
+            return "Search unavailable due to error."
+
     def diagnose(self, vehicle_desc: str, symptom: str, history_str: str) -> Dict[str, Any]:
         """
         Generate diagnosis using LLM with conversation history context.
-        
+
         Args:
             vehicle_desc: Human-readable vehicle description (e.g., "2023 Tesla Model 3")
             symptom: User's description of the issue
             history_str: Formatted conversation history
-            
+
         Returns:
             Dict with 'title' and 'steps' keys
         """
@@ -121,7 +133,6 @@ class AIService:
 
         logger.info(f"Researching symptom: {symptom}")
         research_context = self._research_symptom(vehicle_desc, symptom)
-
 
         try:
             system_prompt = """You are an expert EV Diagnostic Technician.
@@ -162,34 +173,3 @@ INSTRUCTIONS:
         except Exception as e:
             logger.error(f"AI Diagnosis Error: {e}")
             return self._get_fallback_diagnosis(vehicle_desc, symptom)
-
-
-    def _research_symptom(self, vehicle_desc: str, symptom: str) -> str:
-        """
-        NEW: Uses the tool-bound LLM to find live info.
-        """
-        if not self.llm_researcher:
-            return "No external research available."
-
-        research_prompt = ChatPromptTemplate.from_messages([
-            ("system", "You are a technical researcher. Search for specific technical service bulletins (TSBs), manuals, recalls, or common forum fixes for this vehicle issue."),
-            ("human", f"Vehicle: {vehicle_desc}\nIssue: {symptom}")
-        ])
-
-        # We invoke the researcher. Note: In a real agent loop, this would need
-        # an AgentExecutor to actually *execute* the tool call and feed it back.
-        # For simplicity in this snippet, we assume a direct query or use a 
-        # simple invoke if you are using a model that handles the search internally 
-        # or use LangGraph for the execution loop. 
-
-        # SIMPLIFIED approach for immediate use (Single Shot):
-        # We just run the search tool directly to get context string
-        try:
-             # Direct tool use is often faster for simple context injection
-            query = f"{vehicle_desc} {symptom} common problems diagnostic steps"
-            search_results = self.search_tool.invoke(query)
-            return search_results
-        except Exception as e:
-            logger.warning(f"Research failed: {e}")
-            return "Search unavailable."
-

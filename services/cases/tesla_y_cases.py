@@ -47,7 +47,6 @@ TESLA_MODEL_Y_CASES = {
             }
         ]
     },
-    # Add your other 3 cases here...
 }
 
 def get_static_case(case_id):

@@ -142,7 +142,7 @@ RESEARCH CONTEXT (use if relevant):
 INSTRUCTIONS:
 1. Use the research context above to inform your diagnostic steps when applicable.
 2. SAFETY: If High Voltage is likely involved, Step 1 MUST be safety isolation.
-3. STEPS: Generate 3-5 logical, actionable steps.
+3. STEPS: Generate thorough logical, actionable steps.
 4. Be specific to the vehicle and symptom described.
 """
 
@@ -153,12 +153,14 @@ INSTRUCTIONS:
 
             chain = prompt | self.llm_structured
 
-            result = cast(DiagnosisResponse, chain.invoke({
-                "vehicle": vehicle_desc,
-                "history": history_str,
-                "symptom": symptom,
-                "research_context": research_context
-            }))
+            result = cast(
+                DiagnosisResponse,
+                chain.invoke({
+                    "vehicle": vehicle_desc,
+                    "history": history_str,
+                    "symptom": symptom,
+                    "research_context": research_context
+                }))
 
             return {
                 "title": result.title,
@@ -168,7 +170,7 @@ INSTRUCTIONS:
         except Exception as e:
             logger.error(f"AI Diagnosis Error: {e}")
             return self._get_fallback_diagnosis(vehicle_desc, symptom)
-    
+
     def _research_symptom(self, vehicle_desc: str, symptom: str) -> str:
         """
         Uses the tool-bound LLM to decide on a search query and executes it.

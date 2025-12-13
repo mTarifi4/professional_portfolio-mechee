@@ -20,8 +20,12 @@ class DiagnosisResponse(BaseModel):
     steps: List[DiagnosticStep]
 
 
-# These IDs must match the keys in static/cases folder
-CaseID = Literal["black_screen_restart", "charge_port_latch", "none"]
+# These IDs must match the keys in services/cases/tesla_y_cases.py
+CaseID = Literal[
+    "gearbox_fluid_rear_drive_unit_3du_drain_and_refill",
+    "12v_lv_power_disconnect_and_connect",
+    "none"
+]
 
 class RouterDecision(BaseModel):
     case_id: CaseID = Field(

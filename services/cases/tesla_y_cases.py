@@ -1,5 +1,6 @@
 # services/static_cases.py
 import os
+from services.image_service import download_and_cache_image
 
 TESLA_MODEL_Y_CASES = {
   "gearbox_fluid_rear_drive_unit_3du_drain_and_refill": {
@@ -361,15 +362,14 @@ def _check_image_exists(image_ref):
 
 
 def _resolve_image(step):
-    """Return the best available image source for a step."""
+    """
+    Return the best available image source for a step.
+    Downloads the image from image_link if not available locally.
+    """
     image_ref = step.get('image_ref')
     image_link = step.get('image_link')
     
-    if image_ref and _check_image_exists(image_ref):
-        return image_ref
-    elif image_link:
-        return image_link
-    return None
+    return download_and_cache_image(image_ref, image_link)
 
 
 def _expand_reference(reference_id, visited=None):

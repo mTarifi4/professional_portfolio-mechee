@@ -348,6 +348,380 @@ TESLA_MODEL_Y_CASES = {
         ]
       }
     ]
+  },
+  "sensor_tpms_remove_and_replace": {
+    "title": "Sensor - TPMS (Remove and Replace)",
+    "url": "https://service.tesla.com/docs/ModelY/ServiceManual/en-us/GUID-94A86A48-73F0-454B-9387-A1E99C2F3D14.html",
+    "global_warnings_notes": [
+      "Note: Unless otherwise explicitly stated in the procedure, the above correction code and FRT reflect all of the work required to perform this procedure, including the linked procedures.",
+      "Note: Do not stack correction codes unless explicitly told to do so.",
+      "Note: See Personal Protection to make sure wearing proper PPE when performing the below procedure.",
+      "Note: See Ergonomic Precautions for safe and healthy working practices."
+    ],
+    "sections": [
+      {
+        "title": "Remove",
+        "steps": [
+          {
+            "order": 1,
+            "type": "reference",
+            "action": "Remove the wheel.",
+            "detail": "Remove the wheel. See Wheel Assembly (Remove and Install).",
+            "reference_id": "wheel_assembly_remove_and_install",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 2,
+            "type": "standard",
+            "action": "Place the wheel on the tire changer.",
+            "detail": "Place the wheel on the tire changer, with the outside of the wheel facing up.",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 3,
+            "type": "standard",
+            "action": "Insert the center clamp.",
+            "detail": "Insert the center clamp.",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 4,
+            "type": "standard",
+            "action": "Tighten the cone on the center clamp.",
+            "detail": "Tighten the cone on the center clamp.",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 5,
+            "type": "standard",
+            "action": "Remove the valve stem cap.",
+            "detail": "Remove the valve stem cap and the valve core, and allow the tire to deflate.",
+            "image_ref": null,
+            "notes": [
+              "Warning: Exercise caution as tire rapidly deflates. Wear appropriate PPE."
+            ]
+          },
+          {
+            "order": 6,
+            "type": "standard",
+            "action": "Position the upper bead roller.",
+            "detail": "Position the upper bead roller at the edge of the rim.",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 7,
+            "type": "standard",
+            "action": "Rotate tire to loosen upper bead.",
+            "detail": "Rotate the tire to loosen the upper bead. Lubricate the bead as the tire rotates.",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 8,
+            "type": "standard",
+            "action": "Compress bead to expose TPMS sensor.",
+            "detail": "Position the upper bead roller approximately 100 mm from the valve stem, and then compress the bead to expose the TPMS sensor.",
+            "image_ref": "expose-tpms-sensor.png",
+            "notes": []
+          },
+          {
+            "order": 9,
+            "type": "standard",
+            "action": "Remove the TexposPMS sensor nut and sensor.",
+            "detail": "Remove the nut that attaches the TPMS sensor to the wheel, and then remove the TPMS sensor.",
+            "image_ref": null,
+            "notes": [
+              "Tip: Use of the following tool(s) is recommended: 11 mm deep socket, Ratchet/torque wrench"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Install",
+        "steps": [
+          {
+            "order": 1,
+            "type": "standard",
+            "action": "Remove valve stem cap from new sensor.",
+            "detail": "Remove the valve stem cap from the new TPMS sensor.",
+            "image_ref": "install1.jpg",
+            "notes": []
+          },
+          {
+            "order": 2,
+            "type": "standard",
+            "action": "Remove the nut from the valve stem.",
+            "detail": "Remove the nut from the valve stem.",
+            "image_ref": "install1.jpg",
+            "notes": [
+              "Tip: Use of the following tool(s) is recommended: 11 mm deep socket, Ratchet/torque wrench"
+            ]
+          },
+          {
+            "order": 3,
+            "type": "standard",
+            "action": "Clean the TPMS sensor mounting hole.",
+            "detail": "Use an IPA wipe to thoroughly clean the inside and outside of the TPMS sensor mounting hole.",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 4,
+            "type": "standard",
+            "action": "Install the TPMS sensor.",
+            "detail": "Install the TPMS sensor so that it fits closely to the wheel.",
+            "image_ref": "install4.png",
+            "notes": [
+              "Note: Verify the TPMS seal is fully seated against the base. Failure to do so could cause damage to the seal during installation."
+            ]
+          },
+          {
+            "order": 5,
+            "type": "standard",
+            "action": "Install the TPMS sensor nut.",
+            "detail": "Install the nut that secures the TPMS sensor to the wheel. Torque: 8 Nm (5.9 lbs-ft).",
+            "image_ref": "install5.png",
+            "notes": [
+              "Tip: Use of the following tool(s) is recommended: 11 mm deep socket, Ratchet/torque wrench"
+            ]
+          },
+          {
+            "order": 6,
+            "type": "standard",
+            "action": "Release upper bead roller and seat bead.",
+            "detail": "Release the upper bead roller, and allow the bead to seat against the wheel.",
+            "image_ref": null,
+            "notes": [
+              "Note: Use lubrication around the tire bead."
+            ]
+          },
+          {
+            "order": 7,
+            "type": "standard",
+            "action": "Inflate the tire.",
+            "detail": "Remove the valve stem core, and inflate the tire to seat the bead.",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 8,
+            "type": "standard",
+            "action": "Install valve stem core and remove wheel.",
+            "detail": "Install the valve stem core, and then remove the wheel from the tire changer.",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 9,
+            "type": "reference",
+            "action": "Re-balance the wheel.",
+            "detail": "Re-balance the wheel. See Tire - Front - LH (Balance).",
+            "reference_id": "tire_front_lh_balance",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 10,
+            "type": "standard",
+            "action": "Reinstall the wheel.",
+            "detail": "Reinstall the wheel. See Wheel Assembly (Remove and Install).",
+            "image_ref": null,
+            "notes": []
+          }
+        ]
+      }
+    ]
+  },
+  "tire_front_lh_balance": {
+    "title": "Tire - Front - LH (Road Force) (Balance)",
+    "url": "https://service.tesla.com/docs/ModelY/ServiceManual/en-us/GUID-3B114A40-ECB6-4EE7-899C-E229C6448B17.html",
+    "global_warnings_notes": [
+      "Note: Use the tire sticker values displayed on the door jam for pressure settings.",
+      "Warning: Do not work on an incorrectly supported vehicle."
+    ],
+    "sections": [
+      {
+        "title": "Preparation & Setup",
+        "steps": [
+          {
+            "order": 1,
+            "type": "standard",
+            "action": "Input vehicle information.",
+            "detail": "Input the vehicle and wheel information into the balancer.",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 2,
+            "type": "standard",
+            "action": "Set tire pressure.",
+            "detail": "Attach the air chuck to the valve stem, then set the correct pressure on the touchscreen. The balancer automatically adjusts the tire pressure.",
+            "image_ref": null,
+            "notes": [
+              "Note: Use the tire sticker values displayed on the door jam."
+            ]
+          },
+          {
+            "order": 3,
+            "type": "standard",
+            "action": "Configure balancer mode.",
+            "detail": "Make sure that the balancer is in Road Force mode, the road force limits are set to 'P' (passenger car), and SmartWeight is enabled.",
+            "image_ref": "wheel-balance3.jpg",
+            "notes": []
+          }
+        ]
+      },
+      {
+        "title": "Balance",
+        "steps": [
+          {
+            "order": 1,
+            "type": "standard",
+            "action": "Mount wheel and spin.",
+            "detail": "Mount the wheel to the balancer, lower the hood, and touch START.",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 2,
+            "type": "standard",
+            "action": "Clean wheel surface.",
+            "detail": "Press and hold the brake pedal to keep the wheel from spinning. Clean the wheel surface thoroughly and allow it to dry.",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 3,
+            "type": "standard",
+            "action": "Install wheel weights.",
+            "detail": "Apply the weights specified by the balancer, centered on the red line.",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 4,
+            "type": "standard",
+            "action": "Verify balance.",
+            "detail": "Lower the hood. The balancer checks the balance again. Follow on-screen instructions if the wheel is still not balanced.",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 5,
+            "type": "standard",
+            "action": "Remove wheel.",
+            "detail": "Loosen the wingnut and remove the outer flange plate, then remove the wheel from the balancer.",
+            "image_ref": null,
+            "notes": []
+          }
+        ]
+      }
+    ]
+  },
+  "wheel_assembly_remove_and_install": {
+    "title": "Wheel Assembly (Remove and Install)",
+    "url": "https://service.tesla.com/docs/ModelY/ServiceManual/en-us/GUID-0B862D15-7178-4435-AEF2-0B40B8BEE686.html",
+    "global_warnings_notes": [
+      "Warning: Wear appropriate personal protective equipment (PPE) when performing this procedure to prevent personal injury.",
+      "Caution: Use only hand tools to break the lug nuts loose. Power tools should only be used to remove the lug nuts after they have been loosened.",
+      "Caution: Use a 6 point socket. Do not use a 12 point socket or a specialty socket."
+    ],
+    "sections": [
+      {
+        "title": "Remove",
+        "steps": [
+          {
+            "order": 1,
+            "type": "reference",
+            "action": "Remove the wheel cap (if equipped).",
+            "detail": "Remove the wheel cap, if equipped. See Cap - Wheel (Remove and Replace).",
+            "reference_id": "cap_wheel_remove_and_replace",
+            "image_ref": "wheel1.png",
+            "notes": []
+          },
+          {
+            "order": 2,
+            "type": "standard",
+            "action": "Loosen the lug nuts.",
+            "detail": "Loosen the lug nuts.",
+            "image_ref": null,
+            "notes": [
+              "Caution: Use only hand tools to break the lug nuts loose.",
+              "Caution: Use a 6 point socket."
+            ]
+          },
+          {
+            "order": 3,
+            "type": "reference",
+            "action": "Raise and support the vehicle.",
+            "detail": "Raise and support the vehicle. See Raise Vehicle - 2 Post Lift.",
+            "reference_id": "raise_vehicle_2_post_lift",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 4,
+            "type": "standard",
+            "action": "Remove lug nuts and wheel.",
+            "detail": "Remove the lug nuts from the wheel, and then remove the wheel from the vehicle.",
+            "image_ref": "wheel4.png",
+            "notes": []
+          }
+        ]
+      },
+      {
+        "title": "Install",
+        "steps": [
+          {
+            "order": 1,
+            "type": "standard",
+            "action": "Position wheel and hand-tighten nuts.",
+            "detail": "Position the wheel to the vehicle, and then hand-tighten the lug nuts.",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 2,
+            "type": "standard",
+            "action": "Initial torque.",
+            "detail": "Use a power tool to tighten the lug nuts (x5) of the wheel to the initial torque in a criss-cross star pattern.",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 3,
+            "type": "reference",
+            "action": "Lower the vehicle.",
+            "detail": "Lower the vehicle. See Raise Vehicle - 2 Post Lift.",
+            "reference_id": "raise_vehicle_2_post_lift",
+            "image_ref": null,
+            "notes": []
+          },
+          {
+            "order": 4,
+            "type": "standard",
+            "action": "Fully tighten lug nuts.",
+            "detail": "Fully tighten the lug nuts in a criss-cross star pattern. Torque: 175 Nm (129.1 lbs-ft).",
+            "image_ref": "wheel-install4.png",
+            "notes": []
+          },
+          {
+            "order": 5,
+            "type": "reference",
+            "action": "Install the wheel cap (if equipped).",
+            "detail": "Install the wheel cap, if equipped. See Cap - Wheel (Remove and Replace).",
+            "reference_id": "cap_wheel_remove_and_replace",
+            "image_ref": null,
+            "notes": []
+          }
+        ]
+      }
+    ]
   }
 }
 

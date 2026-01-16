@@ -368,7 +368,7 @@ TESLA_MODEL_Y_CASES = {
             "action": "Remove the wheel.",
             "detail": "Remove the wheel. See Wheel Assembly (Remove and Install).",
             "reference_id": "wheel_assembly_remove_and_install",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -376,7 +376,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Place the wheel on the tire changer.",
             "detail": "Place the wheel on the tire changer, with the outside of the wheel facing up.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -384,7 +384,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Insert the center clamp.",
             "detail": "Insert the center clamp.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -392,7 +392,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Tighten the cone on the center clamp.",
             "detail": "Tighten the cone on the center clamp.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -400,7 +400,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Remove the valve stem cap.",
             "detail": "Remove the valve stem cap and the valve core, and allow the tire to deflate.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": [
               "Warning: Exercise caution as tire rapidly deflates. Wear appropriate PPE."
             ]
@@ -410,7 +410,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Position the upper bead roller.",
             "detail": "Position the upper bead roller at the edge of the rim.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -418,7 +418,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Rotate tire to loosen upper bead.",
             "detail": "Rotate the tire to loosen the upper bead. Lubricate the bead as the tire rotates.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -434,7 +434,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Remove the TexposPMS sensor nut and sensor.",
             "detail": "Remove the nut that attaches the TPMS sensor to the wheel, and then remove the TPMS sensor.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": [
               "Tip: Use of the following tool(s) is recommended: 11 mm deep socket, Ratchet/torque wrench"
             ]
@@ -467,7 +467,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Clean the TPMS sensor mounting hole.",
             "detail": "Use an IPA wipe to thoroughly clean the inside and outside of the TPMS sensor mounting hole.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -495,7 +495,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Release upper bead roller and seat bead.",
             "detail": "Release the upper bead roller, and allow the bead to seat against the wheel.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": [
               "Note: Use lubrication around the tire bead."
             ]
@@ -505,7 +505,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Inflate the tire.",
             "detail": "Remove the valve stem core, and inflate the tire to seat the bead.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -513,7 +513,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Install valve stem core and remove wheel.",
             "detail": "Install the valve stem core, and then remove the wheel from the tire changer.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -522,7 +522,7 @@ TESLA_MODEL_Y_CASES = {
             "action": "Re-balance the wheel.",
             "detail": "Re-balance the wheel. See Tire - Front - LH (Balance).",
             "reference_id": "tire_front_lh_balance",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -530,7 +530,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Reinstall the wheel.",
             "detail": "Reinstall the wheel. See Wheel Assembly (Remove and Install).",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           }
         ]
@@ -553,7 +553,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Input vehicle information.",
             "detail": "Input the vehicle and wheel information into the balancer.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -561,7 +561,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Set tire pressure.",
             "detail": "Attach the air chuck to the valve stem, then set the correct pressure on the touchscreen. The balancer automatically adjusts the tire pressure.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": [
               "Note: Use the tire sticker values displayed on the door jam."
             ]
@@ -584,7 +584,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Mount wheel and spin.",
             "detail": "Mount the wheel to the balancer, lower the hood, and touch START.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -592,7 +592,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Clean wheel surface.",
             "detail": "Press and hold the brake pedal to keep the wheel from spinning. Clean the wheel surface thoroughly and allow it to dry.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -600,7 +600,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Install wheel weights.",
             "detail": "Apply the weights specified by the balancer, centered on the red line.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -608,7 +608,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Verify balance.",
             "detail": "Lower the hood. The balancer checks the balance again. Follow on-screen instructions if the wheel is still not balanced.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -616,7 +616,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Remove wheel.",
             "detail": "Loosen the wingnut and remove the outer flange plate, then remove the wheel from the balancer.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           }
         ]
@@ -649,7 +649,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Loosen the lug nuts.",
             "detail": "Loosen the lug nuts.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": [
               "Caution: Use only hand tools to break the lug nuts loose.",
               "Caution: Use a 6 point socket."
@@ -661,7 +661,7 @@ TESLA_MODEL_Y_CASES = {
             "action": "Raise and support the vehicle.",
             "detail": "Raise and support the vehicle. See Raise Vehicle - 2 Post Lift.",
             "reference_id": "raise_vehicle_2_post_lift",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -682,7 +682,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Position wheel and hand-tighten nuts.",
             "detail": "Position the wheel to the vehicle, and then hand-tighten the lug nuts.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -690,7 +690,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Initial torque.",
             "detail": "Use a power tool to tighten the lug nuts (x5) of the wheel to the initial torque in a criss-cross star pattern.",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -699,7 +699,7 @@ TESLA_MODEL_Y_CASES = {
             "action": "Lower the vehicle.",
             "detail": "Lower the vehicle. See Raise Vehicle - 2 Post Lift.",
             "reference_id": "raise_vehicle_2_post_lift",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           },
           {
@@ -716,7 +716,7 @@ TESLA_MODEL_Y_CASES = {
             "action": "Install the wheel cap (if equipped).",
             "detail": "Install the wheel cap, if equipped. See Cap - Wheel (Remove and Replace).",
             "reference_id": "cap_wheel_remove_and_replace",
-            "image_ref": null,
+            "image_ref": None,
             "notes": []
           }
         ]

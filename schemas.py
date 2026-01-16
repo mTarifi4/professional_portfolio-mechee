@@ -24,6 +24,7 @@ class DiagnosisResponse(BaseModel):
 CaseID = Literal[
     "gearbox_fluid_rear_drive_unit_3du_drain_and_refill",
     "12v_lv_power_disconnect_and_connect",
+    "sensor_tpms_remove_and_replace",
     "none"
 ]
 

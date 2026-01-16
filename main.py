@@ -177,7 +177,7 @@ def diagnose():
         'diagnosis': {
             'title': result.get('title'),
             'vehicle_info': result.get('vehicle_info'),
-            'steps': result.get('steps', [])
+            'sections': result.get('sections', [])
         },
         'usage_count': user.usage_count,
         'remaining': max(0, FREE_USAGE_LIMIT - user.usage_count)

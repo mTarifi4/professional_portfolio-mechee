@@ -839,19 +839,84 @@ def _flatten_case_steps(case_data, visited=None):
     return flattened_steps
 
 
+def _get_section_steps(section, visited=None):
+    """
+    Get steps for a section, expanding references and resolving images.
+    """
+    if visited is None:
+        visited = set()
+    
+    steps = []
+    for step in section.get('steps', []):
+        step_type = step.get('type', 'standard')
+        
+        if step_type == 'reference':
+            reference_id = step.get('reference_id')
+            if reference_id and reference_id not in visited:
+                ref_steps = _expand_reference(reference_id, visited.copy())
+                if ref_steps:
+                    steps.append({
+                        "action": step.get('action', ''),
+                        "detail": f"[Sub-procedure: {step.get('action', '')}]",
+                        "image_ref": None,
+                        "notes": [],
+                        "is_reference_header": True
+                    })
+                    for ref_step in ref_steps:
+                        steps.append({
+                            "action": ref_step.get('action', ''),
+                            "detail": ref_step.get('detail', ''),
+                            "image_ref": ref_step.get('image_ref'),
+                            "notes": ref_step.get('notes', [])
+                        })
+                else:
+                    steps.append({
+                        "action": step.get('action', ''),
+                        "detail": step.get('detail', ''),
+                        "image_ref": _resolve_image(step),
+                        "notes": step.get('notes', [])
+                    })
+            else:
+                steps.append({
+                    "action": step.get('action', ''),
+                    "detail": step.get('detail', ''),
+                    "image_ref": _resolve_image(step),
+                    "notes": step.get('notes', [])
+                })
+        else:
+            steps.append({
+                "action": step.get('action', ''),
+                "detail": step.get('detail', ''),
+                "image_ref": _resolve_image(step),
+                "notes": step.get('notes', [])
+            })
+    
+    for i, step in enumerate(steps, 1):
+        step['order'] = i
+    
+    return steps
+
+
 def get_static_case(case_id):
     """
-    Get a static case by ID with flattened steps and expanded references.
+    Get a static case by ID with sections preserved and expanded references.
+    Returns sections array with title and steps for expandable UI.
     """
     case_data = TESLA_MODEL_Y_CASES.get(case_id)
     if not case_data:
         return None
     
-    flattened_steps = _flatten_case_steps(case_data)
+    sections = []
+    for section in case_data.get('sections', []):
+        section_steps = _get_section_steps(section)
+        sections.append({
+            "title": section.get('title', 'Steps'),
+            "steps": section_steps
+        })
     
     return {
         "title": case_data.get('title', ''),
-        "steps": flattened_steps,
+        "sections": sections,
         "global_warnings_notes": case_data.get('global_warnings_notes', []),
         "url": case_data.get('url', '')
     }

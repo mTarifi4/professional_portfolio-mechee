@@ -84,11 +84,23 @@ class DiagnosisOrchestrator:
         ai_response_summary = f"Diagnosis: {diagnosis_result.get('title')}"
         self.chat_service.save_interaction(session_id, symptom, ai_response_summary)
 
-        return {
-            "vehicle_info": vehicle_data,
-            "title": diagnosis_result.get("title"),
-            "steps": diagnosis_result.get("steps", [])
-        }
+        # Check if result has sections (static case) or flat steps (AI generated)
+        if diagnosis_result.get("sections"):
+            return {
+                "vehicle_info": vehicle_data,
+                "title": diagnosis_result.get("title"),
+                "sections": diagnosis_result.get("sections", [])
+            }
+        else:
+            # AI-generated results come as flat steps, wrap in single section
+            return {
+                "vehicle_info": vehicle_data,
+                "title": diagnosis_result.get("title"),
+                "sections": [{
+                    "title": "Diagnostic Steps",
+                    "steps": diagnosis_result.get("steps", [])
+                }]
+            }
 
     def run_with_vin(self, vin: str, symptom: str, session_id: str) -> Dict[str, Any]:
         """

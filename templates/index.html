@@ -85,8 +85,16 @@
 
     <div id="results-section" class="md:col-span-2 hidden">
         <div class="bg-white rounded-lg shadow-md p-6">
-            <h2 class="text-xl font-bold text-gray-800 mb-4" id="diagnosis-title"></h2>
-            <div id="diagnosis-steps" class="space-y-4"></div>
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-bold text-gray-800" id="diagnosis-title"></h2>
+                <button id="toggle-all-btn" class="text-sm text-blue-600 hover:text-blue-800 font-medium flex items-center gap-1">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                    </svg>
+                    Collapse All
+                </button>
+            </div>
+            <div id="diagnosis-sections" class="space-y-4"></div>
         </div>
     </div>
 </div>
@@ -354,34 +362,153 @@
         }
     }
 
+    let allSectionsExpanded = true;
+    
     function displayResults(diagnosis) {
         resultsSection.classList.remove('hidden');
         document.getElementById('diagnosis-title').textContent = diagnosis.title;
         
-        const stepsContainer = document.getElementById('diagnosis-steps');
-        stepsContainer.innerHTML = '';
+        const sectionsContainer = document.getElementById('diagnosis-sections');
+        sectionsContainer.innerHTML = '';
         
-        diagnosis.steps.forEach(step => {
-            const stepDiv = document.createElement('div');
-            stepDiv.className = 'flex items-start space-x-4 p-4 bg-gray-50 rounded-lg';
-            stepDiv.innerHTML = `
-                <div class="flex-shrink-0 w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold">
+        const sections = diagnosis.sections || [];
+        allSectionsExpanded = true;
+        updateToggleAllButton();
+        
+        sections.forEach((section, sectionIndex) => {
+            const sectionCard = document.createElement('div');
+            sectionCard.className = 'border border-gray-200 rounded-lg overflow-hidden shadow-sm';
+            sectionCard.dataset.sectionIndex = sectionIndex;
+            
+            const stepCount = section.steps ? section.steps.length : 0;
+            
+            sectionCard.innerHTML = `
+                <div class="section-header flex items-center justify-between p-4 bg-gray-100 cursor-pointer hover:bg-gray-200 transition-colors" data-section="${sectionIndex}">
+                    <div class="flex items-center gap-3">
+                        <svg class="section-chevron w-5 h-5 text-gray-600 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                        </svg>
+                        <h3 class="font-semibold text-gray-800">${section.title}</h3>
+                    </div>
+                    <span class="text-sm text-gray-500">(${stepCount} step${stepCount !== 1 ? 's' : ''})</span>
+                </div>
+                <div class="section-content" data-section="${sectionIndex}">
+                    <div class="p-4 space-y-3 bg-white">
+                        ${renderSteps(section.steps || [])}
+                    </div>
+                </div>
+            `;
+            
+            sectionsContainer.appendChild(sectionCard);
+        });
+        
+        document.querySelectorAll('.section-header').forEach(header => {
+            header.addEventListener('click', () => toggleSection(header.dataset.section));
+        });
+        
+        resultsSection.scrollIntoView({ behavior: 'smooth' });
+    }
+    
+    document.getElementById('toggle-all-btn').addEventListener('click', toggleAllSections);
+    
+    function renderSteps(steps) {
+        return steps.map(step => `
+            <div class="flex items-start space-x-4 p-3 bg-gray-50 rounded-lg">
+                <div class="flex-shrink-0 w-7 h-7 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold text-sm">
                     ${step.order}
                 </div>
                 <div class="flex-grow">
-                    <h3 class="font-semibold text-gray-800">${step.action}</h3>
+                    <h4 class="font-medium text-gray-800">${step.action}</h4>
                     <p class="text-gray-600 text-sm mt-1">${step.detail}</p>
                     ${step.image_ref ? `
-                        <img src="/images/${step.image_ref}" alt="${step.action}" 
+                        <img src="${step.image_ref.startsWith('http') ? step.image_ref : '/images/' + step.image_ref}" 
+                            alt="${step.action}" 
                             class="mt-3 rounded-lg border border-gray-200 max-w-xs"
                             onerror="this.style.display='none'">
                     ` : ''}
                 </div>
-            `;
-            stepsContainer.appendChild(stepDiv);
+            </div>
+        `).join('');
+    }
+    
+    function toggleSection(sectionIndex) {
+        const content = document.querySelector(`.section-content[data-section="${sectionIndex}"]`);
+        const header = document.querySelector(`.section-header[data-section="${sectionIndex}"]`);
+        const chevron = header.querySelector('.section-chevron');
+        
+        if (content.style.maxHeight && content.style.maxHeight !== '0px') {
+            content.style.maxHeight = '0px';
+            content.style.opacity = '0';
+            chevron.style.transform = 'rotate(-90deg)';
+        } else {
+            content.style.maxHeight = content.scrollHeight + 'px';
+            content.style.opacity = '1';
+            chevron.style.transform = 'rotate(0deg)';
+        }
+        
+        updateToggleAllButtonState();
+    }
+    
+    function toggleAllSections() {
+        const allContents = document.querySelectorAll('.section-content');
+        const allChevrons = document.querySelectorAll('.section-chevron');
+        
+        if (allSectionsExpanded) {
+            allContents.forEach(content => {
+                content.style.maxHeight = '0px';
+                content.style.opacity = '0';
+            });
+            allChevrons.forEach(chevron => {
+                chevron.style.transform = 'rotate(-90deg)';
+            });
+            allSectionsExpanded = false;
+        } else {
+            allContents.forEach(content => {
+                content.style.maxHeight = content.scrollHeight + 'px';
+                content.style.opacity = '1';
+            });
+            allChevrons.forEach(chevron => {
+                chevron.style.transform = 'rotate(0deg)';
+            });
+            allSectionsExpanded = true;
+        }
+        
+        updateToggleAllButton();
+    }
+    
+    function updateToggleAllButtonState() {
+        const allContents = document.querySelectorAll('.section-content');
+        let expandedCount = 0;
+        
+        allContents.forEach(content => {
+            if (content.style.maxHeight && content.style.maxHeight !== '0px') {
+                expandedCount++;
+            }
         });
         
-        resultsSection.scrollIntoView({ behavior: 'smooth' });
+        allSectionsExpanded = expandedCount === allContents.length;
+        updateToggleAllButton();
+    }
+    
+    function updateToggleAllButton() {
+        const btn = document.getElementById('toggle-all-btn');
+        const chevronSvg = btn.querySelector('svg');
+        
+        if (allSectionsExpanded) {
+            btn.innerHTML = `
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                </svg>
+                Collapse All
+            `;
+        } else {
+            btn.innerHTML = `
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                </svg>
+                Expand All
+            `;
+        }
     }
 </script>
 {% endblock %}

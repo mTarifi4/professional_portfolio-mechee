@@ -9,6 +9,19 @@
         .modal-overlay {
             background-color: rgba(0, 0, 0, 0.5);
         }
+        .section-content {
+            max-height: 2000px;
+            opacity: 1;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out, opacity 0.2s ease-out;
+        }
+        .section-content.collapsed {
+            max-height: 0;
+            opacity: 0;
+        }
+        .section-chevron {
+            transition: transform 0.2s ease-out;
+        }
     </style>
 </head>
 <body class="bg-gray-100 min-h-screen">

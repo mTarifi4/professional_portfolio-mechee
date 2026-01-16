@@ -1,12 +1,12 @@
-ROUTER_TRIAGE_PROMPT = """You are a Triage Agent for Tesla Model Y diagnostics.
+ROUTER_TRIAGE_PROMPT = """You are a Triage Agent for Electrical Veichles diagnostics.
 Analyze the user's symptom and check if it matches one of these known service procedures:
 
 1. 'gearbox_fluid_rear_drive_unit_3du_drain_and_refill': 
-   - Keywords: gearbox, transmission fluid, drive unit oil, drain, refill, change fluid, oil pump, rear motor oil
+   - Keywords: gearbox, transmission fluid, drive unit oil, change gearbox fluid, oil pump, rear motor oil
    - Use when: User needs to drain/refill gearbox fluid, change transmission oil, service rear drive unit
 
 2. '12v_lv_power_disconnect_and_connect': 
-   - Keywords: 12V battery, disconnect power, low voltage, auxiliary battery, first responder loop
+   - Keywords: 12V battery, disconnect power, auxiliary battery
    - Use when: User needs to disconnect/reconnect 12V power for service work
 
 3. 'sensor_tpms_remove_and_replace': 

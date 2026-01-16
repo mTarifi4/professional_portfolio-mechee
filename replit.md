@@ -225,7 +225,19 @@ Serve diagnostic images from static folder.
 ## Running the Application
 The Flask server runs on port 5000 and is accessible via the webview.
 
+## Expandable Section UI
+Diagnostic results are now displayed in card-based expandable sections:
+- **Section Cards**: Each section (e.g., "Drain", "Refill") is displayed as a separate card
+- **Expand/Collapse**: Click section headers to expand or collapse individual sections
+- **Step Count**: Section headers show step count (e.g., "Drain (11 steps)")
+- **Expand All/Collapse All**: Button at the top to toggle all sections at once
+- **Smooth Animations**: CSS transitions for expand/collapse actions
+- **Sections Start Expanded**: All sections are expanded by default
+
 ## Recent Changes
+- January 16, 2026: Added expandable card-based sections UI for diagnostic results
+- January 16, 2026: Modified get_static_case to preserve section structure (instead of flattening)
+- January 16, 2026: Updated orchestrator to wrap AI-generated flat steps in a single section
 - December 13, 2025: Added Case Router pattern - Tesla Model Y static procedures now matched by AI router
 - December 13, 2025: Added tesla_y_cases.py with gearbox fluid drain/refill and 12V power disconnect procedures
 - December 13, 2025: Fixed RouterDecision schema to use correct case IDs for static case matching

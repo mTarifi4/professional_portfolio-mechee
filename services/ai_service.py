@@ -6,6 +6,7 @@ from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_community.tools import DuckDuckGoSearchRun
 from schemas import DiagnosisResponse, RouterDecision
+from prompts import ROUTER_TRIAGE_PROMPT, DIAGNOSIS_SYSTEM_PROMPT, RESEARCH_SYSTEM_PROMPT
 
 logger = logging.getLogger(__name__)
 
@@ -57,30 +58,9 @@ class AIService:
         if not self.llm_router:
             return "none"
 
-        system_prompt = """You are a Triage Agent for Tesla Model Y diagnostics.
-        Analyze the user's symptom and check if it matches one of these known service procedures:
-
-        1. 'gearbox_fluid_rear_drive_unit_3du_drain_and_refill': 
-           - Keywords: gearbox, transmission fluid, drive unit oil, drain, refill, change fluid, oil pump, rear motor oil
-           - Use when: User needs to drain/refill gearbox fluid, change transmission oil, service rear drive unit
-        
-        2. '12v_lv_power_disconnect_and_connect': 
-           - Keywords: 12V battery, disconnect power, low voltage, auxiliary battery, first responder loop
-           - Use when: User needs to disconnect/reconnect 12V power for service work
-
-        3. 'sensor_tpms_remove_and_replace': 
-           - Keywords: TPMS, tire pressure sensor, tire pressure monitoring, wheel sensor, valve stem sensor, tire sensor
-           - Use when: User needs to replace a faulty tire pressure sensor, TPMS warning light is on
-
-        RULES:
-        - If the symptom mentions gearbox fluid, transmission fluid, drive unit oil, or rear motor oil service -> return 'gearbox_fluid_rear_drive_unit_3du_drain_and_refill'
-        - If the symptom mentions 12V battery disconnect or low voltage power -> return '12v_lv_power_disconnect_and_connect'
-        - If the symptom mentions TPMS, tire pressure sensor, or tire pressure monitoring -> return 'sensor_tpms_remove_and_replace'
-        - If vague, ambiguous, or unrelated -> return 'none'
-        """
         try:
             prompt = ChatPromptTemplate.from_messages([
-                ("system", system_prompt),
+                ("system", ROUTER_TRIAGE_PROMPT),
                 ("human", f"Vehicle: {vehicle_desc}\nSymptom: {symptom}")
             ])
             chain = prompt | self.llm_router
@@ -142,24 +122,8 @@ class AIService:
         research_context = self._research_symptom(vehicle_desc, symptom)
 
         try:
-            system_prompt = """You are an expert EV Diagnostic Technician.
-Create a diagnostic checklist for: {vehicle}.
-
-CONVERSATION HISTORY:
-{history}
-
-RESEARCH CONTEXT (use if relevant):
-{research_context}
-
-INSTRUCTIONS:
-1. Use the research context above to inform your diagnostic steps when applicable.
-2. SAFETY: If High Voltage is likely involved, Step 1 MUST be safety isolation.
-3. STEPS: Generate thorough logical, actionable steps.
-4. Be specific to the vehicle and symptom described.
-"""
-
             prompt = ChatPromptTemplate.from_messages([
-                ("system", system_prompt),
+                ("system", DIAGNOSIS_SYSTEM_PROMPT),
                 ("human", "Symptom: {symptom}"),
             ])
 
@@ -190,11 +154,10 @@ INSTRUCTIONS:
         if not self.llm_researcher:
             return "No external research available."
 
-        # Prompt asking the LLM to use the tool
-        messages = [(
-            "system",
-            "You are a technical researcher. You MUST use the search tool to find technical service bulletins (TSBs), specific forum solutions, or service manuals."
-        ), ("human", f"Vehicle: {vehicle_desc}\nIssue: {symptom}")]
+        messages = [
+            ("system", RESEARCH_SYSTEM_PROMPT),
+            ("human", f"Vehicle: {vehicle_desc}\nIssue: {symptom}")
+        ]
 
         try:
             # 1. Invoke the LLM (it will return an AIMessage, likely with tool_calls)

@@ -10,17 +10,21 @@
             background-color: rgba(0, 0, 0, 0.5);
         }
         .section-content {
-            max-height: 2000px;
+            max-height: 5000px;
             opacity: 1;
             overflow: hidden;
             transition: max-height 0.3s ease-out, opacity 0.2s ease-out;
         }
         .section-content.collapsed {
-            max-height: 0;
+            max-height: 0 !important;
             opacity: 0;
+            padding: 0;
         }
         .section-chevron {
             transition: transform 0.2s ease-out;
+        }
+        .section-chevron.rotated {
+            transform: rotate(-90deg);
         }
     </style>
 </head>

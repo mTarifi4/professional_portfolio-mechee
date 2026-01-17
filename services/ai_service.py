@@ -36,15 +36,14 @@ class AIService:
             # 1. Base LLM
             base_llm = ChatOpenAI(model="gpt-4o", temperature=0)
 
-            # 2. Structured Generator (Kept strict)
+            # 2. Structured Generator
             self.llm_structured = base_llm.with_structured_output(
                 DiagnosisResponse)
 
-            # 3. Router (Kept strict)
+            # 3. Router
             self.llm_router = base_llm.with_structured_output(RouterDecision)
 
-            # 4. Researcher (Allowed to use tools freely) <--- NEW
-            # We bind the tool to this instance so it knows it exists
+            # 4. Researcher 
             self.llm_researcher = base_llm.bind_tools([self.search_tool])
 
             logger.info("AIService initialized successfully.")

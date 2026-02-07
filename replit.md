@@ -19,6 +19,7 @@ A Flask web application that allows mechanics to input vehicle data (VIN, Sympto
 │   ├── ai_service.py                # Pure AI logic - LLM initialization, diagnosis generation, router
 │   ├── vehicle_service.py           # VIN lookup (NHTSA API + caching), saved vehicle retrieval
 │   ├── chat_service.py              # Conversation history management
+│   ├── youtube_service.py           # YouTube Data API v3 - searches related repair videos
 │   ├── orchestrator.py              # DiagnosisOrchestrator - coordinates all services
 │   └── cases/
 │       └── tesla_y_cases.py         # Static Tesla Model Y service procedures
@@ -48,7 +49,8 @@ DiagnosisOrchestrator (Coordinates workflow)
     │
     ├── VehicleService (VIN lookup, saved vehicles)
     ├── ChatService (Conversation history)
-    └── AIService (LLM diagnosis generation)
+    ├── AIService (LLM diagnosis generation)
+    └── YouTubeService (Related video search)
 ```
 
 **Key Design Decisions:**
@@ -133,8 +135,9 @@ The application uses LangChain with OpenAI GPT-4o-mini to generate intelligent, 
    - VehicleService retrieves vehicle data (VIN lookup, saved vehicle, or manual entry)
    - ChatService retrieves conversation history (up to 4 messages)
    - AIService generates structured diagnostic steps
+   - YouTubeService searches for 2 related repair tutorial videos
    - ChatService saves the interaction for future context
-3. Response returned with vehicle_info, title, and steps
+3. Response returned with vehicle_info, title, steps, and youtube_videos
 
 ### Configuration
 Set this environment variable to enable AI features:
@@ -142,6 +145,7 @@ Set this environment variable to enable AI features:
 | Variable | Required | Description |
 |----------|----------|-------------|
 | OPENAI_API_KEY | Yes | OpenAI API key for GPT-4o-mini |
+| YOUTUBE_API_KEY | Yes | YouTube Data API v3 key for related video search |
 
 ### Fallback Behavior
 If OPENAI_API_KEY is not configured or the API fails, AIService falls back to a 3-step generic diagnostic procedure:
@@ -238,6 +242,8 @@ Diagnostic results are now displayed in card-based expandable sections:
 - **Response Format**: Supplement every answer with 2 related YouTube videos
 
 ## Recent Changes
+- February 7, 2026: Added YouTubeService - searches YouTube Data API v3 for 2 related repair videos per diagnosis
+- February 7, 2026: Integrated YouTube videos into orchestrator and frontend (displayed at bottom of results)
 - January 16, 2026: Added expandable card-based sections UI for diagnostic results
 - January 16, 2026: Modified get_static_case to preserve section structure (instead of flattening)
 - January 16, 2026: Updated orchestrator to wrap AI-generated flat steps in a single section

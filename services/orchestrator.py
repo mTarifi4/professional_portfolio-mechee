@@ -14,7 +14,7 @@ class DiagnosisOrchestrator:
     static SOPs and Generative AI.
     """
 
-    def __init__(self, vehicle_service, chat_service, ai_service):
+    def __init__(self, vehicle_service, chat_service, ai_service, youtube_service=None):
         """
         Initialize with atomic service dependencies.
 
@@ -22,10 +22,12 @@ class DiagnosisOrchestrator:
             vehicle_service: VehicleService instance for VIN/vehicle lookups
             chat_service: ChatService instance for conversation history
             ai_service: AIService instance for AI diagnosis generation
+            youtube_service: YouTubeService instance for related video search
         """
         self.vehicle_service = vehicle_service
         self.chat_service = chat_service
         self.ai_service = ai_service
+        self.youtube_service = youtube_service
 
     def _build_vehicle_description(self, vehicle_data: Optional[Dict]) -> str:
         """Build human-readable vehicle description from data."""
@@ -84,16 +86,23 @@ class DiagnosisOrchestrator:
         ai_response_summary = f"Diagnosis: {diagnosis_result.get('title')}"
         self.chat_service.save_interaction(session_id, symptom, ai_response_summary)
 
+        # --- STEP 4: YOUTUBE VIDEO SEARCH ---
+        videos = []
+        if self.youtube_service:
+            try:
+                videos = self.youtube_service.search_videos(vehicle_desc, symptom)
+            except Exception as e:
+                logger.error(f"YouTube video search failed: {e}")
+
         # Check if result has sections (static case) or flat steps (AI generated)
         if diagnosis_result.get("sections"):
-            return {
+            result = {
                 "vehicle_info": vehicle_data,
                 "title": diagnosis_result.get("title"),
                 "sections": diagnosis_result.get("sections", [])
             }
         else:
-            # AI-generated results come as flat steps, wrap in single section
-            return {
+            result = {
                 "vehicle_info": vehicle_data,
                 "title": diagnosis_result.get("title"),
                 "sections": [{
@@ -101,6 +110,11 @@ class DiagnosisOrchestrator:
                     "steps": diagnosis_result.get("steps", [])
                 }]
             }
+
+        if videos:
+            result["youtube_videos"] = videos
+
+        return result
 
     def run_with_vin(self, vin: str, symptom: str, session_id: str) -> Dict[str, Any]:
         """

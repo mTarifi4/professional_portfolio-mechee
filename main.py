@@ -6,6 +6,7 @@ from models import db, User, Session, UpgradeIntent, VinCache, Vehicle, ChatHist
 from services.ai_service import AIService
 from services.vehicle_service import VehicleService
 from services.chat_service import ChatService
+from services.youtube_service import YouTubeService
 from services.orchestrator import DiagnosisOrchestrator
 
 app = Flask(__name__)
@@ -21,6 +22,7 @@ with app.app_context():
     db.create_all()
 
 ai_service = AIService()
+youtube_service = YouTubeService()
 
 FREE_USAGE_LIMIT = 100
 
@@ -29,7 +31,7 @@ def get_orchestrator():
     """Factory to create orchestrator with current request context."""
     vehicle_service = VehicleService(db, VinCache, Vehicle)
     chat_service = ChatService(db, ChatHistory)
-    return DiagnosisOrchestrator(vehicle_service, chat_service, ai_service)
+    return DiagnosisOrchestrator(vehicle_service, chat_service, ai_service, youtube_service)
 
 
 @app.route('/')
@@ -173,12 +175,17 @@ def diagnose():
     else:
         result = orchestrator.run_with_vin(vin, symptom, browser_session_id)
 
+    diagnosis_response = {
+        'title': result.get('title'),
+        'vehicle_info': result.get('vehicle_info'),
+        'sections': result.get('sections', [])
+    }
+
+    if result.get('youtube_videos'):
+        diagnosis_response['youtube_videos'] = result['youtube_videos']
+
     return jsonify({
-        'diagnosis': {
-            'title': result.get('title'),
-            'vehicle_info': result.get('vehicle_info'),
-            'sections': result.get('sections', [])
-        },
+        'diagnosis': diagnosis_response,
         'usage_count': user.usage_count,
         'remaining': max(0, FREE_USAGE_LIMIT - user.usage_count)
     })

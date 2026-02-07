@@ -7,6 +7,7 @@ from services.ai_service import AIService
 from services.vehicle_service import VehicleService
 from services.chat_service import ChatService
 from services.youtube_service import YouTubeService
+from services.language_service import LanguageService
 from services.orchestrator import DiagnosisOrchestrator
 
 app = Flask(__name__)
@@ -23,15 +24,15 @@ with app.app_context():
 
 ai_service = AIService()
 youtube_service = YouTubeService()
+language_service = LanguageService()
 
 FREE_USAGE_LIMIT = 100
 
 
 def get_orchestrator():
-    """Factory to create orchestrator with current request context."""
     vehicle_service = VehicleService(db, VinCache, Vehicle)
     chat_service = ChatService(db, ChatHistory)
-    return DiagnosisOrchestrator(vehicle_service, chat_service, ai_service, youtube_service)
+    return DiagnosisOrchestrator(vehicle_service, chat_service, ai_service, youtube_service, language_service)
 
 
 @app.route('/')
@@ -178,7 +179,8 @@ def diagnose():
     diagnosis_response = {
         'title': result.get('title'),
         'vehicle_info': result.get('vehicle_info'),
-        'sections': result.get('sections', [])
+        'sections': result.get('sections', []),
+        'language': result.get('language', 'en')
     }
 
     if result.get('youtube_videos'):

@@ -378,7 +378,19 @@
     
     function displayResults(diagnosis) {
         resultsSection.classList.remove('hidden');
-        document.getElementById('diagnosis-title').textContent = diagnosis.title;
+        const titleEl = document.getElementById('diagnosis-title');
+        titleEl.textContent = diagnosis.title;
+        
+        const isArabic = diagnosis.language === 'ar';
+        const resultsCard = resultsSection.querySelector('.bg-white');
+        
+        if (isArabic) {
+            titleEl.setAttribute('dir', 'rtl');
+            titleEl.classList.add('text-right');
+        } else {
+            titleEl.removeAttribute('dir');
+            titleEl.classList.remove('text-right');
+        }
         
         const sectionsContainer = document.getElementById('diagnosis-sections');
         sectionsContainer.innerHTML = '';
@@ -425,20 +437,22 @@
             sectionCard.dataset.sectionIndex = sectionIndex;
             
             const stepCount = section.steps ? section.steps.length : 0;
+            const dirAttr = isArabic ? ' dir="rtl"' : '';
+            const textAlign = isArabic ? ' text-right' : '';
             
             sectionCard.innerHTML = `
-                <div class="section-header flex items-center justify-between p-4 bg-gray-100 cursor-pointer hover:bg-gray-200 transition-colors" data-section="${sectionIndex}">
+                <div class="section-header flex items-center justify-between p-4 bg-gray-100 cursor-pointer hover:bg-gray-200 transition-colors" data-section="${sectionIndex}"${dirAttr}>
                     <div class="flex items-center gap-3">
                         <svg class="section-chevron w-5 h-5 text-gray-600 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                         </svg>
-                        <h3 class="font-semibold text-gray-800">${section.title}</h3>
+                        <h3 class="font-semibold text-gray-800${textAlign}">${section.title}</h3>
                     </div>
                     <span class="text-sm text-gray-500">(${stepCount} step${stepCount !== 1 ? 's' : ''})</span>
                 </div>
                 <div class="section-content" data-section="${sectionIndex}">
                     <div class="p-4 space-y-3 bg-white">
-                        ${renderSteps(section.steps || [])}
+                        ${renderSteps(section.steps || [], isArabic)}
                     </div>
                 </div>
             `;
@@ -455,18 +469,21 @@
     
     document.getElementById('toggle-all-btn').addEventListener('click', toggleAllSections);
     
-    function renderSteps(steps) {
+    function renderSteps(steps, isArabic) {
         return steps.map(step => {
             const imageRef = step.image_ref;
             const hasImage = imageRef && typeof imageRef === 'string';
             const imageSrc = hasImage ? (imageRef.startsWith('http') ? imageRef : '/images/' + imageRef) : '';
+            const dirAttr = isArabic ? ' dir="rtl"' : '';
+            const flexDir = isArabic ? 'flex-row-reverse space-x-reverse space-x-4' : 'space-x-4';
+            const textAlign = isArabic ? ' text-right' : '';
             
             return `
-                <div class="flex items-start space-x-4 p-3 bg-gray-50 rounded-lg">
+                <div class="flex items-start ${flexDir} p-3 bg-gray-50 rounded-lg"${dirAttr}>
                     <div class="flex-shrink-0 w-7 h-7 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold text-sm">
                         ${step.order}
                     </div>
-                    <div class="flex-grow">
+                    <div class="flex-grow${textAlign}">
                         <h4 class="font-medium text-gray-800">${step.action}</h4>
                         <p class="text-gray-600 text-sm mt-1">${step.detail}</p>
                         ${hasImage ? `

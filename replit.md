@@ -20,6 +20,7 @@ A Flask web application that allows mechanics to input vehicle data (VIN, Sympto
 │   ├── vehicle_service.py           # VIN lookup (NHTSA API + caching), saved vehicle retrieval
 │   ├── chat_service.py              # Conversation history management
 │   ├── youtube_service.py           # YouTube Data API v3 - searches related repair videos
+│   ├── language_service.py          # Language detection (Arabic) and translation via OpenAI GPT
 │   ├── orchestrator.py              # DiagnosisOrchestrator - coordinates all services
 │   └── cases/
 │       └── tesla_y_cases.py         # Static Tesla Model Y service procedures
@@ -50,7 +51,8 @@ DiagnosisOrchestrator (Coordinates workflow)
     ├── VehicleService (VIN lookup, saved vehicles)
     ├── ChatService (Conversation history)
     ├── AIService (LLM diagnosis generation)
-    └── YouTubeService (Related video search)
+    ├── YouTubeService (Related video search)
+    └── LanguageService (Arabic detection & translation)
 ```
 
 **Key Design Decisions:**
@@ -238,10 +240,23 @@ Diagnostic results are now displayed in card-based expandable sections:
 - **Smooth Animations**: CSS transitions for expand/collapse actions
 - **Sections Start Expanded**: All sections are expanded by default
 
+## Arabic Language Support
+The system supports Arabic language input. When a user types a symptom in Arabic (or mixed Arabic/English):
+
+1. **Detection**: LanguageService detects Arabic characters using regex pattern matching
+2. **Translation to English**: The symptom is translated to English via OpenAI GPT before entering the diagnosis pipeline
+3. **Diagnosis**: The standard diagnosis flow runs with the English-translated symptom
+4. **Translation to Arabic**: The full diagnosis result (title, section titles, step actions, step details) is translated back to Arabic
+5. **Chat History**: Only the English translation is stored in chat history for better AI context in follow-ups
+6. **Frontend RTL**: The diagnostic result text is displayed right-to-left (RTL) when Arabic is detected
+7. **YouTube/Errors**: YouTube video results stay in English; error messages stay in English
+
 ## User Preferences
 - **Response Format**: Supplement every answer with 2 related YouTube videos
 
 ## Recent Changes
+- February 7, 2026: Added Arabic language support - auto-detect Arabic input, translate symptom to English, translate diagnosis back to Arabic, RTL display
+- February 7, 2026: Added LanguageService (services/language_service.py) using OpenAI GPT for language detection and translation
 - February 7, 2026: Added YouTubeService - searches YouTube Data API v3 for 2 related repair videos per diagnosis
 - February 7, 2026: Integrated YouTube videos into orchestrator and frontend (displayed at bottom of results)
 - January 16, 2026: Added expandable card-based sections UI for diagnostic results

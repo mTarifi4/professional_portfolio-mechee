@@ -234,6 +234,9 @@ Diagnostic results are now displayed in card-based expandable sections:
 - **Smooth Animations**: CSS transitions for expand/collapse actions
 - **Sections Start Expanded**: All sections are expanded by default
 
+## User Preferences
+- **Response Format**: Supplement every answer with 2 related YouTube videos
+
 ## Recent Changes
 - January 16, 2026: Added expandable card-based sections UI for diagnostic results
 - January 16, 2026: Modified get_static_case to preserve section structure (instead of flattening)

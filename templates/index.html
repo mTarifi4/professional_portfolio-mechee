@@ -171,7 +171,8 @@
             alert_enter_make_model: 'يرجى إدخال الشركة المصنعة والموديل على الأقل',
             alert_reg_failed: 'فشل التسجيل',
             alert_diag_failed: 'فشل التشخيص',
-            alert_error: 'حدث خطأ. يرجى المحاولة مرة أخرى.'
+            alert_error: 'حدث خطأ. يرجى المحاولة مرة أخرى.',
+            logout: 'تسجيل الخروج'
         },
         en: {
             welcome_title: 'Welcome to Vehicle Diagnostics',
@@ -219,7 +220,8 @@
             alert_enter_make_model: 'Please enter at least Make and Model',
             alert_reg_failed: 'Registration failed',
             alert_diag_failed: 'Diagnostic failed',
-            alert_error: 'An error occurred. Please try again.'
+            alert_error: 'An error occurred. Please try again.',
+            logout: 'Logout'
         }
     };
 
@@ -491,11 +493,26 @@
         }
     }
 
+    document.getElementById('logout-btn').addEventListener('click', () => {
+        localStorage.removeItem('ev_user_id');
+        localStorage.removeItem('ev_user_email');
+        currentUserId = null;
+        currentEmail = null;
+        savedVehicles = [];
+        emailSection.classList.remove('hidden');
+        diagnosticSection.classList.add('hidden');
+        resultsSection.classList.add('hidden');
+        userEmailSpan.textContent = '';
+        usageBadge.classList.add('hidden');
+        document.getElementById('logout-btn').classList.add('hidden');
+    });
+
     function showDiagnosticForm() {
         emailSection.classList.add('hidden');
         diagnosticSection.classList.remove('hidden');
         userEmailSpan.textContent = currentEmail;
         usageBadge.classList.remove('hidden');
+        document.getElementById('logout-btn').classList.remove('hidden');
     }
 
     function updateUsageBadge(count) {

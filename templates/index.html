@@ -70,9 +70,27 @@
 
             <div class="mb-4">
                 <label for="symptom" class="block text-sm font-medium text-gray-700 mb-1" data-i18n="symptom_label">Symptom Description</label>
-                <textarea id="symptom" name="symptom" required rows="3"
-                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    data-i18n-placeholder="symptom_placeholder" placeholder="Describe the issue (e.g., 'Battery warning light on, reduced range')"></textarea>
+                <div class="relative">
+                    <textarea id="symptom" name="symptom" required rows="3"
+                        class="w-full px-4 py-2 pr-14 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        data-i18n-placeholder="symptom_placeholder" placeholder="Describe the issue (e.g., 'Battery warning light on, reduced range')"></textarea>
+                    <button type="button" id="mic-btn" title="Voice input"
+                        class="absolute right-2 top-2 w-10 h-10 flex items-center justify-center rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <svg id="mic-icon-idle" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-14 0m7 7v4m-4 0h8m-4-18a3 3 0 00-3 3v4a3 3 0 006 0V7a3 3 0 00-3-3z"></path>
+                        </svg>
+                        <svg id="mic-icon-recording" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24">
+                            <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+                        </svg>
+                        <svg id="mic-icon-processing" class="w-5 h-5 hidden animate-spin" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                    </button>
+                </div>
+                <div id="mic-status" class="mt-1 text-xs text-gray-500 hidden">
+                    <span id="mic-status-text"></span>
+                </div>
             </div>
             <button type="submit" id="diagnose-btn" class="w-full bg-green-600 text-white py-2 rounded-lg font-semibold hover:bg-green-700 transition-colors flex items-center justify-center">
                 <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -172,7 +190,13 @@
             alert_reg_failed: 'فشل التسجيل',
             alert_diag_failed: 'فشل التشخيص',
             alert_error: 'حدث خطأ. يرجى المحاولة مرة أخرى.',
-            logout: 'تسجيل الخروج'
+            logout: 'تسجيل الخروج',
+            mic_recording: 'جاري التسجيل... اضغط للإيقاف',
+            mic_processing: 'جاري تحويل الصوت إلى نص...',
+            mic_error: 'فشل الوصول إلى الميكروفون. يرجى السماح بالوصول.',
+            mic_not_supported: 'التسجيل الصوتي غير مدعوم في هذا المتصفح.',
+            mic_transcribe_failed: 'فشل تحويل الصوت إلى نص. يرجى المحاولة مرة أخرى.',
+            mic_tooltip: 'إدخال صوتي'
         },
         en: {
             welcome_title: 'Welcome to Vehicle Diagnostics',
@@ -221,7 +245,13 @@
             alert_reg_failed: 'Registration failed',
             alert_diag_failed: 'Diagnostic failed',
             alert_error: 'An error occurred. Please try again.',
-            logout: 'Logout'
+            logout: 'Logout',
+            mic_recording: 'Recording... tap to stop',
+            mic_processing: 'Transcribing audio...',
+            mic_error: 'Microphone access denied. Please allow microphone access.',
+            mic_not_supported: 'Voice recording is not supported in this browser.',
+            mic_transcribe_failed: 'Transcription failed. Please try again.',
+            mic_tooltip: 'Voice input'
         }
     };
 
@@ -253,6 +283,12 @@
         } else {
             htmlEl.setAttribute('dir', 'ltr');
             htmlEl.setAttribute('lang', 'en');
+        }
+
+        const micBtn = document.getElementById('mic-btn');
+        if (micBtn) {
+            micBtn.title = t.mic_tooltip;
+            micBtn.setAttribute('aria-label', t.mic_tooltip);
         }
 
         updateVehicleDropdown();
@@ -725,5 +761,164 @@
             `;
         }
     }
+
+    (function() {
+        const micBtn = document.getElementById('mic-btn');
+        const micIconIdle = document.getElementById('mic-icon-idle');
+        const micIconRecording = document.getElementById('mic-icon-recording');
+        const micIconProcessing = document.getElementById('mic-icon-processing');
+        const micStatus = document.getElementById('mic-status');
+        const micStatusText = document.getElementById('mic-status-text');
+        const symptomTextarea = document.getElementById('symptom');
+
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let isRecording = false;
+        let recordingStream = null;
+
+        function setMicState(state) {
+            micIconIdle.classList.add('hidden');
+            micIconRecording.classList.add('hidden');
+            micIconProcessing.classList.add('hidden');
+
+            micBtn.classList.remove('bg-gray-100', 'hover:bg-gray-200', 'text-gray-500',
+                'bg-red-500', 'hover:bg-red-600', 'text-white', 'mic-pulse',
+                'bg-blue-100', 'text-blue-500');
+
+            const t = translations[currentUILang];
+
+            if (state === 'idle') {
+                micIconIdle.classList.remove('hidden');
+                micBtn.classList.add('bg-gray-100', 'hover:bg-gray-200', 'text-gray-500');
+                micStatus.classList.add('hidden');
+                micBtn.disabled = false;
+            } else if (state === 'recording') {
+                micIconRecording.classList.remove('hidden');
+                micBtn.classList.add('bg-red-500', 'hover:bg-red-600', 'text-white', 'mic-pulse');
+                micStatus.classList.remove('hidden');
+                micStatusText.textContent = t.mic_recording;
+                micBtn.disabled = false;
+            } else if (state === 'processing') {
+                micIconProcessing.classList.remove('hidden');
+                micBtn.classList.add('bg-blue-100', 'text-blue-500');
+                micStatus.classList.remove('hidden');
+                micStatusText.textContent = t.mic_processing;
+                micBtn.disabled = true;
+            }
+        }
+
+        function showMicError(messageKey) {
+            const t = translations[currentUILang];
+            micStatus.classList.remove('hidden');
+            micStatusText.textContent = t[messageKey] || messageKey;
+            micStatusText.classList.add('text-red-500');
+            setTimeout(() => {
+                micStatus.classList.add('hidden');
+                micStatusText.classList.remove('text-red-500');
+            }, 4000);
+        }
+
+        async function startRecording() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showMicError('mic_not_supported');
+                return;
+            }
+
+            try {
+                recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                audioChunks = [];
+
+                let mimeType = 'audio/webm;codecs=opus';
+                const mimeTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/ogg', ''];
+                for (const mt of mimeTypes) {
+                    if (mt === '' || (typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(mt))) {
+                        mimeType = mt;
+                        break;
+                    }
+                }
+
+                const recorderOptions = mimeType ? { mimeType } : {};
+                mediaRecorder = new MediaRecorder(recordingStream, recorderOptions);
+
+                mediaRecorder.ondataavailable = (event) => {
+                    if (event.data.size > 0) {
+                        audioChunks.push(event.data);
+                    }
+                };
+
+                mediaRecorder.onstop = async () => {
+                    recordingStream.getTracks().forEach(track => track.stop());
+                    recordingStream = null;
+
+                    if (audioChunks.length === 0) {
+                        setMicState('idle');
+                        return;
+                    }
+
+                    const recordedType = mediaRecorder.mimeType || 'audio/webm';
+                    const audioBlob = new Blob(audioChunks, { type: recordedType });
+                    audioChunks = [];
+
+                    setMicState('processing');
+
+                    try {
+                        const ext = recordedType.includes('mp4') ? 'mp4' : recordedType.includes('ogg') ? 'ogg' : 'webm';
+                        const formData = new FormData();
+                        formData.append('audio', audioBlob, 'recording.' + ext);
+                        formData.append('language', currentUILang);
+
+                        const response = await fetch('/api/transcribe', {
+                            method: 'POST',
+                            body: formData
+                        });
+
+                        const data = await response.json();
+
+                        if (response.ok && data.text) {
+                            const currentText = symptomTextarea.value.trim();
+                            if (currentText) {
+                                symptomTextarea.value = currentText + ' ' + data.text;
+                            } else {
+                                symptomTextarea.value = data.text;
+                            }
+                            symptomTextarea.focus();
+                        } else {
+                            showMicError('mic_transcribe_failed');
+                        }
+                    } catch (error) {
+                        console.error('Transcription error:', error);
+                        showMicError('mic_transcribe_failed');
+                    }
+
+                    setMicState('idle');
+                };
+
+                mediaRecorder.start();
+                isRecording = true;
+                setMicState('recording');
+            } catch (error) {
+                console.error('Microphone access error:', error);
+                showMicError('mic_error');
+                setMicState('idle');
+            }
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.stop();
+                isRecording = false;
+            }
+        }
+
+        micBtn.addEventListener('click', () => {
+            if (isRecording) {
+                stopRecording();
+            } else {
+                startRecording();
+            }
+        });
+
+        setMicState('idle');
+    })();
 </script>
 {% endblock %}

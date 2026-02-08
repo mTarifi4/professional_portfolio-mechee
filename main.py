@@ -9,6 +9,7 @@ from services.chat_service import ChatService
 from services.youtube_service import YouTubeService
 from services.language_service import LanguageService
 from services.orchestrator import DiagnosisOrchestrator
+from services.transcription_service import TranscriptionService
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "a secret key"
@@ -25,6 +26,9 @@ with app.app_context():
 ai_service = AIService()
 youtube_service = YouTubeService()
 language_service = LanguageService()
+transcription_service = TranscriptionService()
+
+app.config['MAX_CONTENT_LENGTH'] = 25 * 1024 * 1024
 
 FREE_USAGE_LIMIT = 100
 
@@ -219,6 +223,26 @@ def upgrade_intent():
         'message': 'Upgrade intent logged',
         'intent_id': intent.id
     })
+
+
+@app.route('/api/transcribe', methods=['POST'])
+def transcribe():
+    if 'audio' not in request.files:
+        return jsonify({'error': 'No audio file provided'}), 400
+
+    audio_file = request.files['audio']
+    language = request.form.get('language', 'en')
+
+    audio_bytes = audio_file.read()
+    if len(audio_bytes) == 0:
+        return jsonify({'error': 'Empty audio file'}), 400
+
+    result = transcription_service.transcribe(audio_bytes, language, audio_file.filename or "recording.webm")
+
+    if result.get('error'):
+        return jsonify({'error': result['error']}), 500
+
+    return jsonify({'text': result['text']})
 
 
 @app.route('/images/<filename>')

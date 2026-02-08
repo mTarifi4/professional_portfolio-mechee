@@ -26,6 +26,22 @@
         .section-chevron.rotated {
             transform: rotate(-90deg);
         }
+        [dir="rtl"] #mic-btn {
+            right: auto;
+            left: 0.5rem;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(1.4); opacity: 0; }
+        }
+        .mic-pulse::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 9999px;
+            background: rgba(239, 68, 68, 0.4);
+            animation: pulse-ring 1.2s ease-out infinite;
+        }
     </style>
 </head>
 <body class="bg-gray-100 min-h-screen">

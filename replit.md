@@ -30,9 +30,11 @@ The frontend utilizes Jinja2 templates with TailwindCSS for a modern and respons
 - **Session History**: Stores up to the last 4 messages in PostgreSQL for AI conversational context.
 - **Expandable Sections UI**: Presents diagnostic steps in an organized, interactive format.
 - **Arabic Language Support**: Auto-detects and translates Arabic input and output, supporting RTL display for diagnostic results.
+- **Voice-to-Text Input**: Microphone button next to the symptom description field allows hands-free voice input. Uses OpenAI Whisper API for accurate transcription. Supports both English and Arabic. Audio is recorded via browser MediaRecorder API, converted from WebM to WAV via ffmpeg on the backend, then transcribed. Visual states: idle (gray mic), recording (red pulsing stop button), processing (blue spinner). Transcribed text is appended to existing text in the symptom field.
 
 ## External Dependencies
 - **PostgreSQL**: Primary database for storing application data.
 - **OpenAI GPT-4o-mini**: Used via LangChain for AI diagnostics, structured output generation, and language translation.
 - **NHTSA API**: Decodes Vehicle Identification Numbers (VINs).
 - **YouTube Data API v3**: Searches and provides links to related repair tutorial videos.
+- **OpenAI Whisper API**: Used for voice-to-text transcription of symptom descriptions (via `services/transcription_service.py`).

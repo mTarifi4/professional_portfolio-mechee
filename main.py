@@ -1,7 +1,8 @@
 import os
+from datetime import datetime, date
 
 from flask import Flask, render_template, request, jsonify, send_from_directory
-from models import db, User, Session, UpgradeIntent, VinCache, Vehicle, ChatHistory
+from models import db, User, Session, UpgradeIntent, VinCache, Vehicle, ChatHistory, DailyUsage
 
 from services.ai_service import AIService
 from services.vehicle_service import VehicleService
@@ -31,6 +32,35 @@ transcription_service = TranscriptionService()
 app.config['MAX_CONTENT_LENGTH'] = 25 * 1024 * 1024
 
 FREE_USAGE_LIMIT = 100
+
+# ============================================================
+# KILL SWITCH - Daily API call limit (remove this block to disable)
+DAILY_CALL_LIMIT = 500
+KILL_SWITCH_ENDPOINTS = {'/api/diagnose', '/api/transcribe'}
+
+@app.before_request
+def check_daily_limit():
+    if request.path not in KILL_SWITCH_ENDPOINTS:
+        return None
+    today = date.today()
+    usage = DailyUsage.query.filter_by(date=today).first()
+    if usage and usage.call_count >= DAILY_CALL_LIMIT:
+        return jsonify({
+            'error': 'Daily service limit reached. Please try again tomorrow.'
+        }), 503
+    if not usage:
+        usage = DailyUsage(date=today, call_count=1)
+        db.session.add(usage)
+        db.session.commit()
+    else:
+        db.session.execute(
+            db.update(DailyUsage)
+            .where(DailyUsage.date == today)
+            .values(call_count=DailyUsage.call_count + 1)
+        )
+        db.session.commit()
+# END KILL SWITCH
+# ============================================================
 
 
 def get_orchestrator():

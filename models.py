@@ -12,6 +12,13 @@ class Base(DeclarativeBase):
 db = SQLAlchemy(model_class=Base)
 
 
+class DailyUsage(db.Model):
+    __tablename__ = 'daily_usage'
+
+    date = db.Column(db.Date, primary_key=True)
+    call_count = db.Column(db.Integer, nullable=False, default=0)
+
+
 class User(db.Model):
     __tablename__ = 'users'
     

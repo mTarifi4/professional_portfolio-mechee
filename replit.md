@@ -22,6 +22,7 @@ The frontend utilizes Jinja2 templates with TailwindCSS for a modern and respons
 - **Language Support**: Automatic detection of Arabic input, translation to English for AI processing, and translation of diagnostic results back to Arabic, along with RTL display.
 - **Paywall**: A usage-based paywall limits free diagnostic checks to 5, prompting users to upgrade.
 - **Authorization**: Robust checks are in place to prevent unauthorized access and quota misuse.
+- **Kill Switch**: A daily API call limit (500 calls/day) on `/api/diagnose` and `/api/transcribe` endpoints. Uses a `DailyUsage` table with atomic SQL increment. Located in `main.py` between `# KILL SWITCH` comments — delete that block and remove `DailyUsage` from `models.py` to disable.
 
 ### Feature Specifications
 - **AI-Powered Diagnostics**: Generates intelligent, context-aware diagnostic checklists based on vehicle info and symptoms. Includes fallback to generic steps if AI is unavailable.

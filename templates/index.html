@@ -196,7 +196,8 @@
             mic_error: 'فشل الوصول إلى الميكروفون. يرجى السماح بالوصول.',
             mic_not_supported: 'التسجيل الصوتي غير مدعوم في هذا المتصفح.',
             mic_transcribe_failed: 'فشل تحويل الصوت إلى نص. يرجى المحاولة مرة أخرى.',
-            mic_tooltip: 'إدخال صوتي'
+            mic_tooltip: 'إدخال صوتي',
+            mic_too_short: 'التسجيل قصير جداً. حاول التحدث لفترة أطول.'
         },
         en: {
             welcome_title: 'Welcome to Vehicle Diagnostics',
@@ -251,7 +252,8 @@
             mic_error: 'Microphone access denied. Please allow microphone access.',
             mic_not_supported: 'Voice recording is not supported in this browser.',
             mic_transcribe_failed: 'Transcription failed. Please try again.',
-            mic_tooltip: 'Voice input'
+            mic_tooltip: 'Voice input',
+            mic_too_short: 'Recording too short. Try speaking a bit longer.'
         }
     };
 
@@ -775,6 +777,7 @@
         let audioChunks = [];
         let isRecording = false;
         let recordingStream = null;
+        let recordingStartTime = 0;
 
         function setMicState(state) {
             micIconIdle.classList.add('hidden');
@@ -818,10 +821,24 @@
             }, 4000);
         }
 
+        function cleanupRecording() {
+            isRecording = false;
+            if (recordingStream) {
+                recordingStream.getTracks().forEach(track => track.stop());
+                recordingStream = null;
+            }
+            mediaRecorder = null;
+            audioChunks = [];
+        }
+
         async function startRecording() {
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                 showMicError('mic_not_supported');
                 return;
+            }
+
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                cleanupRecording();
             }
 
             try {
@@ -846,18 +863,38 @@
                     }
                 };
 
-                mediaRecorder.onstop = async () => {
-                    recordingStream.getTracks().forEach(track => track.stop());
-                    recordingStream = null;
+                mediaRecorder.onerror = () => {
+                    cleanupRecording();
+                    showMicError('mic_transcribe_failed');
+                    setMicState('idle');
+                };
 
-                    if (audioChunks.length === 0) {
+                mediaRecorder.onstop = async () => {
+                    if (recordingStream) {
+                        recordingStream.getTracks().forEach(track => track.stop());
+                        recordingStream = null;
+                    }
+
+                    const recordedType = (mediaRecorder && mediaRecorder.mimeType) || 'audio/webm';
+                    mediaRecorder = null;
+                    isRecording = false;
+
+                    const duration = Date.now() - recordingStartTime;
+                    if (audioChunks.length === 0 || duration < 500) {
+                        audioChunks = [];
+                        showMicError('mic_too_short');
                         setMicState('idle');
                         return;
                     }
 
-                    const recordedType = mediaRecorder.mimeType || 'audio/webm';
                     const audioBlob = new Blob(audioChunks, { type: recordedType });
                     audioChunks = [];
+
+                    if (audioBlob.size < 100) {
+                        showMicError('mic_too_short');
+                        setMicState('idle');
+                        return;
+                    }
 
                     setMicState('processing');
 
@@ -895,18 +932,23 @@
 
                 mediaRecorder.start();
                 isRecording = true;
+                recordingStartTime = Date.now();
                 setMicState('recording');
             } catch (error) {
                 console.error('Microphone access error:', error);
+                cleanupRecording();
                 showMicError('mic_error');
                 setMicState('idle');
             }
         }
 
         function stopRecording() {
+            isRecording = false;
             if (mediaRecorder && mediaRecorder.state === 'recording') {
                 mediaRecorder.stop();
-                isRecording = false;
+            } else {
+                cleanupRecording();
+                setMicState('idle');
             }
         }
 

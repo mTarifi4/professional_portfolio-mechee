@@ -4,6 +4,8 @@ import tempfile
 import subprocess
 from openai import OpenAI
 
+from services.llm_config import TRANSCRIPTION_MODEL
+
 logger = logging.getLogger(__name__)
 
 
@@ -51,13 +53,13 @@ class TranscriptionService:
                 logger.error(f"ffmpeg conversion failed: {result.stderr.decode()}")
                 return {"error": "Audio conversion failed", "text": ""}
 
-            whisper_lang = "ar" if language == "ar" else "en"
+            transcription_lang = "ar" if language == "ar" else "en"
 
             with open(wav_path, "rb") as audio_file:
                 transcript = self.client.audio.transcriptions.create(
-                    model="whisper-1",
+                    model=TRANSCRIPTION_MODEL,
                     file=audio_file,
-                    language=whisper_lang
+                    language=transcription_lang
                 )
 
             return {"text": transcript.text, "error": None}

@@ -2,6 +2,8 @@ import os
 import logging
 from typing import List, Dict, Any
 
+from googleapiclient.http import build_http
+
 logger = logging.getLogger(__name__)
 
 
@@ -31,6 +33,7 @@ class YouTubeService:
         query = f"{vehicle_desc} {symptom} repair tutorial"
 
         try:
+            # httplib2 connections are not thread-safe, so each request gets its own.
             search_response = self.youtube.search().list(
                 q=query,
                 part="snippet",
@@ -38,7 +41,7 @@ class YouTubeService:
                 maxResults=max_results,
                 relevanceLanguage="en",
                 safeSearch="moderate"
-            ).execute()
+            ).execute(http=build_http())
 
             videos = []
             for item in search_response.get("items", []):

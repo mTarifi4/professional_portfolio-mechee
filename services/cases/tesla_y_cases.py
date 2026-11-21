@@ -432,7 +432,7 @@ TESLA_MODEL_Y_CASES = {
           {
             "order": 9,
             "type": "standard",
-            "action": "Remove the TexposPMS sensor nut and sensor.",
+            "action": "Remove the TPMS sensor nut and sensor.",
             "detail": "Remove the nut that attaches the TPMS sensor to the wheel, and then remove the TPMS sensor.",
             "image_ref": None,
             "notes": [
@@ -746,6 +746,16 @@ def _resolve_image(step):
     return None
 
 
+def _number_steps(steps):
+    """Assign sequential order to actionable steps; section headers stay unnumbered."""
+    order = 0
+    for step in steps:
+        if step.get('is_section_header'):
+            continue
+        order += 1
+        step['order'] = order
+
+
 def _expand_reference(reference_id, visited=None):
     """
     Expand a reference case into its flattened steps.
@@ -782,8 +792,8 @@ def _flatten_case_steps(case_data, visited=None):
         
         if section_title:
             flattened_steps.append({
-                "action": f"--- {section_title} ---",
-                "detail": f"Section: {section_title}",
+                "action": section_title,
+                "detail": "",
                 "image_ref": None,
                 "notes": [],
                 "is_section_header": True
@@ -804,13 +814,7 @@ def _flatten_case_steps(case_data, visited=None):
                             "notes": [],
                             "is_reference_header": True
                         })
-                        for ref_step in ref_steps:
-                            flattened_steps.append({
-                                "action": ref_step.get('action', ''),
-                                "detail": ref_step.get('detail', ''),
-                                "image_ref": ref_step.get('image_ref'),
-                                "notes": ref_step.get('notes', [])
-                            })
+                        flattened_steps.extend(ref_steps)
                     else:
                         flattened_steps.append({
                             "action": step.get('action', ''),
@@ -833,8 +837,7 @@ def _flatten_case_steps(case_data, visited=None):
                     "notes": step.get('notes', [])
                 })
     
-    for i, step in enumerate(flattened_steps, 1):
-        step['order'] = i
+    _number_steps(flattened_steps)
     
     return flattened_steps
 
@@ -862,13 +865,7 @@ def _get_section_steps(section, visited=None):
                         "notes": [],
                         "is_reference_header": True
                     })
-                    for ref_step in ref_steps:
-                        steps.append({
-                            "action": ref_step.get('action', ''),
-                            "detail": ref_step.get('detail', ''),
-                            "image_ref": ref_step.get('image_ref'),
-                            "notes": ref_step.get('notes', [])
-                        })
+                    steps.extend(ref_steps)
                 else:
                     steps.append({
                         "action": step.get('action', ''),
@@ -891,8 +888,7 @@ def _get_section_steps(section, visited=None):
                 "notes": step.get('notes', [])
             })
     
-    for i, step in enumerate(steps, 1):
-        step['order'] = i
+    _number_steps(steps)
     
     return steps
 

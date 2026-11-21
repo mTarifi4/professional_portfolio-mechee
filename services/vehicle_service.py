@@ -64,7 +64,7 @@ class VehicleService:
             return None
         vin = vin.upper()
 
-        cached = self.VinCache.query.get(vin)
+        cached = self.db.session.get(self.VinCache, vin)
         if cached:
             logger.info(f"VIN cache hit: {vin}")
             return cached.to_dict()

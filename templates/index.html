@@ -258,6 +258,7 @@
     };
 
     let currentUILang = 'en';
+    let freeChecksRemaining = null;
 
     function applyLanguage(lang) {
         currentUILang = lang;
@@ -293,7 +294,15 @@
             micBtn.setAttribute('aria-label', t.mic_tooltip);
         }
 
+        const selectedVehicle = vehicleSelect.value;
         updateVehicleDropdown();
+        if (selectedVehicle) {
+            vehicleSelect.value = selectedVehicle;
+            vehicleSelect.dispatchEvent(new Event('change'));
+        }
+        if (freeChecksRemaining !== null) {
+            updateUsageBadge(freeChecksRemaining);
+        }
         updateToggleAllButton();
     }
 
@@ -323,9 +332,31 @@
     const vinInputSection = document.getElementById('vin-input-section');
     const manualInputSection = document.getElementById('manual-input-section');
 
-    if (currentUserId && currentEmail) {
+    async function registerUser(email) {
+        const response = await fetch('/api/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email })
+        });
+        return { ok: response.ok, data: await response.json() };
+    }
+
+    function startSession(user) {
+        currentUserId = user.user_id;
+        currentEmail = user.email;
+        localStorage.setItem('ev_user_id', currentUserId);
+        localStorage.setItem('ev_user_email', currentEmail);
+        updateUsageBadge(user.remaining);
         showDiagnosticForm();
         loadSavedVehicles();
+    }
+
+    if (currentUserId && currentEmail) {
+        showDiagnosticForm();
+        // Refresh the stored session: the user may no longer exist (e.g. after a database reset).
+        registerUser(currentEmail)
+            .then(({ ok, data }) => { if (ok) startSession(data); })
+            .catch(error => console.error('Error restoring session:', error));
     }
 
     vehicleSelect.addEventListener('change', () => {
@@ -347,21 +378,9 @@
         const email = document.getElementById('email').value;
         
         try {
-            const response = await fetch('/api/register', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email })
-            });
-            
-            const data = await response.json();
-            if (response.ok) {
-                currentUserId = data.user_id;
-                currentEmail = email;
-                localStorage.setItem('ev_user_id', currentUserId);
-                localStorage.setItem('ev_user_email', currentEmail);
-                updateUsageBadge(data.usage_count);
-                showDiagnosticForm();
-                loadSavedVehicles();
+            const { ok, data } = await registerUser(email);
+            if (ok) {
+                startSession(data);
             } else {
                 alert(data.error || translations[currentUILang].alert_reg_failed);
             }
@@ -423,7 +442,7 @@
             
             const data = await response.json();
             if (response.ok) {
-                updateUsageBadge(data.usage_count);
+                updateUsageBadge(data.remaining);
                 displayResults(data.diagnosis);
             } else {
                 alert(data.error || translations[currentUILang].alert_diag_failed);
@@ -553,17 +572,17 @@
         document.getElementById('logout-btn').classList.remove('hidden');
     }
 
-    function updateUsageBadge(count) {
-        const remaining = 5 - count;
+    function updateUsageBadge(remaining) {
+        freeChecksRemaining = remaining;
         const t = translations[currentUILang];
         usageBadge.textContent = `${remaining} ${t.free_left}`;
-        if (remaining <= 2) {
-            usageBadge.classList.remove('bg-blue-500');
-            usageBadge.classList.add('bg-yellow-500');
-        }
+        usageBadge.classList.remove('bg-blue-500', 'bg-yellow-500', 'bg-red-500');
         if (remaining <= 0) {
-            usageBadge.classList.remove('bg-yellow-500');
             usageBadge.classList.add('bg-red-500');
+        } else if (remaining <= 2) {
+            usageBadge.classList.add('bg-yellow-500');
+        } else {
+            usageBadge.classList.add('bg-blue-500');
         }
     }
 
@@ -629,7 +648,7 @@
             sectionCard.className = 'border border-gray-200 rounded-lg overflow-hidden shadow-sm';
             sectionCard.dataset.sectionIndex = sectionIndex;
             
-            const stepCount = section.steps ? section.steps.length : 0;
+            const stepCount = (section.steps || []).filter(step => !step.is_section_header).length;
             const isRTL = isArabic || currentUILang === 'ar';
             const dirAttr = isRTL ? ' dir="rtl"' : '';
             const textAlign = isRTL ? ' text-right' : '';
@@ -673,6 +692,12 @@
             const dirAttr = isArabic ? ' dir="rtl"' : '';
             const flexDir = isArabic ? 'flex-row-reverse space-x-reverse space-x-4' : 'space-x-4';
             const textAlign = isArabic ? ' text-right' : '';
+            
+            if (step.is_section_header) {
+                return `
+                    <h4 class="pt-2 text-sm font-semibold uppercase tracking-wide text-gray-500${textAlign}"${dirAttr}>${step.action}</h4>
+                `;
+            }
             
             return `
                 <div class="flex items-start ${flexDir} p-3 bg-gray-50 rounded-lg"${dirAttr}>

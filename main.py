@@ -4,6 +4,7 @@ from datetime import datetime, date
 from dotenv import load_dotenv
 from flask import Flask, render_template, request, jsonify, send_from_directory
 from models import db, User, Session, UpgradeIntent, VinCache, Vehicle, ChatHistory, DailyUsage
+from demo import DEMO_FORM_DEFAULTS, seed_demo_account
 
 from services.ai_service import AIService
 from services.vehicle_service import VehicleService
@@ -14,6 +15,8 @@ from services.orchestrator import DiagnosisOrchestrator
 from services.transcription_service import TranscriptionService
 
 load_dotenv()
+
+DEMO_MODE = os.environ.get("DEMO_MODE", "").lower() == "true"
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "a secret key"
@@ -26,6 +29,8 @@ db.init_app(app)
 
 with app.app_context():
     db.create_all()
+    if DEMO_MODE:
+        seed_demo_account()
 
 ai_service = AIService()
 youtube_service = YouTubeService()
@@ -78,7 +83,7 @@ def get_orchestrator():
 
 @app.route('/')
 def index():
-    return render_template('index.html')
+    return render_template('index.html', demo=DEMO_FORM_DEFAULTS if DEMO_MODE else None)
 
 
 @app.route('/api/register', methods=['POST'])

@@ -1,8 +1,10 @@
 import os
 from datetime import datetime, date
 
+from dotenv import load_dotenv
 from flask import Flask, render_template, request, jsonify, send_from_directory
 from models import db, User, Session, UpgradeIntent, VinCache, Vehicle, ChatHistory, DailyUsage
+from demo import DEMO_FORM_DEFAULTS, seed_demo_account
 
 from services.ai_service import AIService
 from services.vehicle_service import VehicleService
@@ -11,6 +13,10 @@ from services.youtube_service import YouTubeService
 from services.language_service import LanguageService
 from services.orchestrator import DiagnosisOrchestrator
 from services.transcription_service import TranscriptionService
+
+load_dotenv()
+
+DEMO_MODE = os.environ.get("DEMO_MODE", "").lower() == "true"
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "a secret key"
@@ -23,6 +29,8 @@ db.init_app(app)
 
 with app.app_context():
     db.create_all()
+    if DEMO_MODE:
+        seed_demo_account()
 
 ai_service = AIService()
 youtube_service = YouTubeService()
@@ -31,7 +39,11 @@ transcription_service = TranscriptionService()
 
 app.config['MAX_CONTENT_LENGTH'] = 25 * 1024 * 1024
 
-FREE_USAGE_LIMIT = 100
+FREE_USAGE_LIMIT = 5
+
+
+def remaining_free_checks(user):
+    return max(0, FREE_USAGE_LIMIT - user.usage_count)
 
 # ============================================================
 # KILL SWITCH - Daily API call limit (remove this block to disable)
@@ -71,7 +83,7 @@ def get_orchestrator():
 
 @app.route('/')
 def index():
-    return render_template('index.html')
+    return render_template('index.html', demo=DEMO_FORM_DEFAULTS if DEMO_MODE else None)
 
 
 @app.route('/api/register', methods=['POST'])
@@ -93,6 +105,7 @@ def register():
         'user_id': str(user.id),
         'email': user.email,
         'usage_count': user.usage_count,
+        'remaining': remaining_free_checks(user),
         'is_premium': user.is_premium
     })
 
@@ -223,7 +236,7 @@ def diagnose():
     return jsonify({
         'diagnosis': diagnosis_response,
         'usage_count': user.usage_count,
-        'remaining': max(0, FREE_USAGE_LIMIT - user.usage_count)
+        'remaining': remaining_free_checks(user)
     })
 
 
@@ -281,4 +294,4 @@ def serve_image(filename):
 
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000)
+    app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000)))

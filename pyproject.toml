@@ -19,6 +19,8 @@ langchain-community = "^0.4.1"
 duckduckgo-search = "^8.1.1"
 ddgs = "^9.9.3"
 google-api-python-client = "^2.189.0"
+python-dotenv = "^1.0.1"
+openai = "^2.8.0"
 
 [tool.pyright]
 # https://github.com/microsoft/pyright/blob/main/docs/configuration.md

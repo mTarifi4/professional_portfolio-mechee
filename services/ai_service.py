@@ -7,6 +7,8 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_community.tools import DuckDuckGoSearchRun
 from schemas import DiagnosisResponse, RouterDecision
 from prompts import ROUTER_TRIAGE_PROMPT, DIAGNOSIS_SYSTEM_PROMPT, RESEARCH_SYSTEM_PROMPT
+from services.llm_config import (DIAGNOSIS_MODEL, DIAGNOSIS_REASONING_EFFORT,
+                                 SUPPORT_MODEL, SUPPORT_REASONING_EFFORT)
 
 logger = logging.getLogger(__name__)
 
@@ -33,18 +35,25 @@ class AIService:
             return
 
         try:
-            # 1. Base LLM
-            base_llm = ChatOpenAI(model="gpt-4o", temperature=0)
-
-            # 2. Structured Generator
-            self.llm_structured = base_llm.with_structured_output(
+            # 1. Structured Generator
+            diagnosis_llm = ChatOpenAI(model=DIAGNOSIS_MODEL,
+                                       reasoning_effort=DIAGNOSIS_REASONING_EFFORT)
+            self.llm_structured = diagnosis_llm.with_structured_output(
                 DiagnosisResponse)
 
-            # 3. Router
-            self.llm_router = base_llm.with_structured_output(RouterDecision)
+            # 2. Router
+            self.llm_router = ChatOpenAI(
+                model=SUPPORT_MODEL,
+                reasoning_effort=SUPPORT_REASONING_EFFORT
+            ).with_structured_output(RouterDecision)
 
-            # 4. Researcher 
-            self.llm_researcher = base_llm.bind_tools([self.search_tool])
+            # 3. Researcher: Chat Completions rejects function tools combined
+            # with reasoning effort, so tool calls go through the Responses API.
+            self.llm_researcher = ChatOpenAI(
+                model=SUPPORT_MODEL,
+                reasoning_effort=SUPPORT_REASONING_EFFORT,
+                use_responses_api=True
+            ).bind_tools([self.search_tool])
 
             logger.info("AIService initialized successfully.")
         except Exception as e:

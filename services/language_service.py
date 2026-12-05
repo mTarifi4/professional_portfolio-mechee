@@ -7,6 +7,8 @@ from typing import Dict, Any, Optional, Tuple, List
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
 
+from services.llm_config import TRANSLATION_MODEL
+
 logger = logging.getLogger(__name__)
 
 ARABIC_PATTERN = re.compile(r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]')
@@ -23,7 +25,7 @@ class LanguageService:
             logger.warning("OPENAI_API_KEY missing. LanguageService disabled.")
             return
         try:
-            self.llm = ChatOpenAI(model="gpt-4o", temperature=0)
+            self.llm = ChatOpenAI(model=TRANSLATION_MODEL, temperature=0)
             logger.info("LanguageService initialized successfully.")
         except Exception as e:
             logger.error(f"LanguageService initialization failed: {e}")

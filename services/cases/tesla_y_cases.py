@@ -756,140 +756,82 @@ def _number_steps(steps):
         step['order'] = order
 
 
-def _expand_reference(reference_id, visited=None):
+def _plain_step(step):
+    """A step shown as written, with its image resolved."""
+    return {
+        "action": step.get('action', ''),
+        "detail": step.get('detail', ''),
+        "image_ref": _resolve_image(step),
+        "notes": step.get('notes', [])
+    }
+
+
+def _expand_reference(reference_id, visited, section_title=None):
     """
-    Expand a reference case into its flattened steps.
-    Uses visited set to prevent infinite recursion.
+    Expand a referenced case into a numbered list of new step dicts: every
+    section under its own header, or only the section named section_title.
+    The visited set prevents infinite recursion.
     """
-    if visited is None:
-        visited = set()
-    
-    if reference_id in visited:
+    if not reference_id or reference_id in visited:
         return []
-    
+
     visited.add(reference_id)
-    
+
     ref_case = TESLA_MODEL_Y_CASES.get(reference_id)
     if not ref_case:
         return []
-    
-    return _flatten_case_steps(ref_case, visited)
 
+    sections = ref_case.get('sections', [])
+    if section_title:
+        sections = [section for section in sections if section.get('title') == section_title]
 
-def _flatten_case_steps(case_data, visited=None):
-    """
-    Flatten a case's sections into a single list of steps.
-    Expands reference steps inline and resolves images.
-    Returns a list of new step dicts (never mutates originals).
-    """
-    if visited is None:
-        visited = set()
-    
-    flattened_steps = []
-    
-    for section in case_data.get('sections', []):
-        section_title = section.get('title', '')
-        
-        if section_title:
-            flattened_steps.append({
-                "action": section_title,
+    steps = []
+    for section in sections:
+        if not section_title and section.get('title'):
+            steps.append({
+                "action": section['title'],
                 "detail": "",
                 "image_ref": None,
                 "notes": [],
                 "is_section_header": True
             })
-        
-        for step in section.get('steps', []):
-            step_type = step.get('type', 'standard')
-            
-            if step_type == 'reference':
-                reference_id = step.get('reference_id')
-                if reference_id and reference_id not in visited:
-                    ref_steps = _expand_reference(reference_id, visited.copy())
-                    if ref_steps:
-                        flattened_steps.append({
-                            "action": step.get('action', ''),
-                            "detail": f"[Sub-procedure: {step.get('action', '')}]",
-                            "image_ref": None,
-                            "notes": [],
-                            "is_reference_header": True
-                        })
-                        flattened_steps.extend(ref_steps)
-                    else:
-                        flattened_steps.append({
-                            "action": step.get('action', ''),
-                            "detail": step.get('detail', ''),
-                            "image_ref": _resolve_image(step),
-                            "notes": step.get('notes', [])
-                        })
-                else:
-                    flattened_steps.append({
-                        "action": step.get('action', ''),
-                        "detail": step.get('detail', ''),
-                        "image_ref": _resolve_image(step),
-                        "notes": step.get('notes', [])
-                    })
-            else:
-                flattened_steps.append({
-                    "action": step.get('action', ''),
-                    "detail": step.get('detail', ''),
-                    "image_ref": _resolve_image(step),
-                    "notes": step.get('notes', [])
-                })
-    
-    _number_steps(flattened_steps)
-    
-    return flattened_steps
+        steps.extend(_get_section_steps(section, visited))
+
+    _number_steps(steps)
+
+    return steps
 
 
 def _get_section_steps(section, visited=None):
     """
-    Get steps for a section, expanding references and resolving images.
+    Get steps for a section, expanding references inline and resolving images.
+    A reference expands the whole referenced case, or only its reference_section.
+    Returns a list of new step dicts (never mutates originals).
     """
     if visited is None:
         visited = set()
-    
+
     steps = []
     for step in section.get('steps', []):
-        step_type = step.get('type', 'standard')
-        
-        if step_type == 'reference':
-            reference_id = step.get('reference_id')
-            if reference_id and reference_id not in visited:
-                ref_steps = _expand_reference(reference_id, visited.copy())
-                if ref_steps:
-                    steps.append({
-                        "action": step.get('action', ''),
-                        "detail": f"[Sub-procedure: {step.get('action', '')}]",
-                        "image_ref": None,
-                        "notes": [],
-                        "is_reference_header": True
-                    })
-                    steps.extend(ref_steps)
-                else:
-                    steps.append({
-                        "action": step.get('action', ''),
-                        "detail": step.get('detail', ''),
-                        "image_ref": _resolve_image(step),
-                        "notes": step.get('notes', [])
-                    })
-            else:
-                steps.append({
-                    "action": step.get('action', ''),
-                    "detail": step.get('detail', ''),
-                    "image_ref": _resolve_image(step),
-                    "notes": step.get('notes', [])
-                })
-        else:
+        ref_steps = []
+        if step.get('type') == 'reference':
+            ref_steps = _expand_reference(
+                step.get('reference_id'), visited.copy(), step.get('reference_section'))
+
+        if ref_steps:
             steps.append({
                 "action": step.get('action', ''),
-                "detail": step.get('detail', ''),
-                "image_ref": _resolve_image(step),
-                "notes": step.get('notes', [])
+                "detail": f"[Sub-procedure: {step.get('action', '')}]",
+                "image_ref": None,
+                "notes": [],
+                "is_reference_header": True
             })
-    
+            steps.extend(ref_steps)
+        else:
+            steps.append(_plain_step(step))
+
     _number_steps(steps)
-    
+
     return steps
 
 

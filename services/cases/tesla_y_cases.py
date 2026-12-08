@@ -457,7 +457,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Remove the nut from the valve stem.",
             "detail": "Remove the nut from the valve stem.",
-            "image_ref": "install1.jpg",
+            "image_ref": "install2.jpg",
             "notes": [
               "Tip: Use of the following tool(s) is recommended: 11 mm deep socket, Ratchet/torque wrench"
             ]

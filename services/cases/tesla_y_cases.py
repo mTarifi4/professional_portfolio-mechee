@@ -276,7 +276,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Remove the vehicle from the lift.",
             "detail": "Remove the vehicle from the lift.",
-            "image_ref": "gearbox_fluid_rear_drive_unit_3du_drain_and_refill_27.jpg",
+            "image_ref": None,
             "image_link": None,
             "notes": []
           }
@@ -426,7 +426,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Compress bead to expose TPMS sensor.",
             "detail": "Position the upper bead roller approximately 100 mm from the valve stem, and then compress the bead to expose the TPMS sensor.",
-            "image_ref": "expose-tpms-sensor.png",
+            "image_ref": None,
             "notes": []
           },
           {
@@ -434,7 +434,7 @@ TESLA_MODEL_Y_CASES = {
             "type": "standard",
             "action": "Remove the TPMS sensor nut and sensor.",
             "detail": "Remove the nut that attaches the TPMS sensor to the wheel, and then remove the TPMS sensor.",
-            "image_ref": None,
+            "image_ref": "remove8.png",
             "notes": [
               "Tip: Use of the following tool(s) is recommended: 11 mm deep socket, Ratchet/torque wrench"
             ]

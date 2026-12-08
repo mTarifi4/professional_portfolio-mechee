@@ -237,10 +237,9 @@ TESLA_MODEL_Y_CASES = {
           },
           {
             "order": 23,
-            "type": "reference",
+            "type": "standard",
             "action": "Reconnect 12V power.",
             "detail": "Reconnect 12V power. See 12V/LV Power (Disconnect and Connect).",
-            "reference_id": "12v_lv_power_disconnect_and_connect",
             "image_ref": None,
             "notes": []
           },
@@ -368,6 +367,7 @@ TESLA_MODEL_Y_CASES = {
             "action": "Remove the wheel.",
             "detail": "Remove the wheel. See Wheel Assembly (Remove and Install).",
             "reference_id": "wheel_assembly_remove_and_install",
+            "reference_section": "Remove",
             "image_ref": None,
             "notes": []
           },
